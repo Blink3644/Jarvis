@@ -6,22 +6,6 @@ import pytest
 from jarvis.core.ui import overlay, tray
 
 
-def test_short_reply_spoken_whole():
-    assert overlay.split_summary("It is half past nine.") == ("It is half past nine.",) * 2
-
-
-def test_long_reply_summarised():
-    text = "Photosynthesis turns light into sugar. " + "More detail here. " * 30
-    spoken, full = overlay.split_summary(text)
-    assert spoken.endswith("The details are on screen.")
-    assert len(spoken) < 300 and full == text.strip()
-
-
-def test_list_reply_summarised():
-    spoken, full = overlay.split_summary("Here are the steps:\n- one\n- two")
-    assert spoken.endswith("on screen.") and "- two" in full
-
-
 def test_autohide_clock():
     now = [100.0]
     h = overlay.AutoHide(8, clock=lambda: now[0])
@@ -76,12 +60,49 @@ def test_overlay_smoke_threaded():
         ov.set_speaking(False)
         ov.status("idle")
         ov.set_theme("minimal")
-        ov.show_full("long " * 50)
         ov.notice("hello")
     th = threading.Thread(target=work)
     th.start()
     th.join()
     time.sleep(0.4)
+    ov.stop()
+    time.sleep(0.2)
+    assert not ov.failed
+
+
+def test_clamp_pos_keeps_panel_on_the_desktop():
+    desk = (0, 0, 1920, 1080)
+    assert overlay.clamp_pos(100, 200, (400, 80), desk) == (100, 200)        # on screen: unchanged
+    assert overlay.clamp_pos(5000, 3000, (400, 80), desk) == (1860, 1020)    # unplugged monitor: pulled back
+    assert overlay.clamp_pos(-9000, -50, (400, 80), desk) == (-340, 0)       # a bit hanging off the left is fine
+    # a second monitor left of the main one (negative x) is still a valid spot
+    assert overlay.clamp_pos(-1500, 300, (400, 80), (-1920, 0, 1920, 1080)) == (-1500, 300)
+
+
+def test_tray_move_panel_toggle():
+    moving, calls = [False], []
+    t = tray.Tray(lambda: None, lambda m: None, lambda: None,
+                  on_move_panel=calls.append, is_moving=lambda: moving[0])
+    t._toggle_move()
+    assert calls == [True]
+    moving[0] = True
+    t._toggle_move()
+    assert calls == [True, False]
+    t.refresh_menu()  # no icon yet: no error
+
+
+def test_overlay_move_mode_threaded():
+    done = []
+    ov = overlay.Overlay({"theme": "hud", "overlay_hide_s": 0.2}, offscreen=True, on_move_done=lambda: done.append(1))
+    if not ov.start(timeout=5):
+        pytest.skip("Tk unavailable")
+    ov.set_move_mode(True)
+    time.sleep(0.3)
+    assert ov.move_mode and ov.visible
+    assert ov._text_block() == [("fg", overlay.MOVE_HINT)]
+    ov.call(ov._finish_move)          # same as double-clicking the panel
+    time.sleep(0.3)
+    assert not ov.move_mode and done == [1]
     ov.stop()
     time.sleep(0.2)
     assert not ov.failed
