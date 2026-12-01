@@ -11,10 +11,9 @@ import logging
 import math
 import queue
 import threading
-import sys
 import time
 
-from jarvis.core.ui import looks
+from jarvis.core.ui import layered, looks
 
 log = logging.getLogger(__name__)
 
@@ -101,7 +100,10 @@ class Overlay:
         self.look = None
         self._last_ctx = None
         self._saved_text = ("", "", False, "idle")
-        self.see_through = False            # Windows: looks.OUTSIDE is transparent
+        self.layered = layered.available()  # Windows: per-pixel see-through window (smooth edges)
+        self.k = 1.0                        # display scale (125 %, 150 % ... in Windows display settings)
+        self._photo = None
+        self._img_item = None
         self.hider = AutoHide(cfg.get("overlay_hide_s", 8), clock)
         self._anim = False
         self._drag = None
@@ -168,6 +170,10 @@ class Overlay:
             self.canvas.bind("<ButtonRelease-1>", self._release)
             self.canvas.bind("<Double-Button-1>", self._finish_move)
             self.canvas.bind("<ButtonPress-3>", self._finish_move)
+            try:
+                self.k = max(1.0, min(3.0, self.root.winfo_fpixels("1i") / 96.0))
+            except Exception:
+                self.k = 1.0
             self._apply_theme()
         except Exception:
             log.exception("overlay could not start (no display?)")
@@ -194,17 +200,12 @@ class Overlay:
 
     def _apply_theme(self):
         self.look = looks.get(self._look_key())
-        if sys.platform == "win32" and not self.see_through:
-            try:                              # rounded corners and the Orbit gap show the desktop
-                self.root.attributes("-transparentcolor", looks.OUTSIDE)
-                self.see_through = True
+        self.canvas.configure(bg=looks.OUTSIDE)
+        if not self.layered:                  # the layered window carries its own see-through
+            try:
+                self.root.attributes("-alpha", self.look.alpha)
             except Exception:
-                log.debug("transparent colour unavailable", exc_info=True)
-        self.canvas.configure(bg=looks.OUTSIDE if self.see_through else "#0b0f14")
-        try:
-            self.root.attributes("-alpha", self.look.alpha)
-        except Exception:
-            pass
+                pass
         self._redraw()
 
     def _poll(self):
@@ -332,25 +333,55 @@ class Overlay:
                 "body": body, "body_dim": body_dim, "move": self.move_mode}
 
     def _redraw(self):
-        """Redraw everything (only on content change, never per animation frame)."""
-        c = self.canvas
-        c.delete("all")
+        """Repaint the still parts (only on content change, never per animation frame)."""
         if self.look is None:
             self.look = looks.get(self._look_key())
         self._last_ctx = self._ctx()
-        w, h = self.look.draw(c, self._last_ctx)
-        c.configure(width=w, height=h)
-        self.size = (w, h)
+        self.look.render(self._last_ctx, self.k)
+        self.size = self.look.size
+        self.canvas.configure(width=self.size[0], height=self.size[1])
+        self._present(0.0)
 
     def _level(self):
         if self.preview:                  # no real voice during a preview: fake a lively one
             return 0.45 + 0.4 * abs(math.sin(self.clock() * 5.3) * math.cos(self.clock() * 2.1))
         return self.level
 
+    def _present(self, phase):
+        """Put the current picture on screen: a layered window on Windows, else a canvas image."""
+        img = self.look.compose(phase, self._level() if phase else 0.0)
+        if img is None:
+            return
+        if self.layered:
+            try:
+                layered.update(self._hwnd(), img, self.look.alpha)
+                return
+            except Exception:
+                log.warning("smooth see-through panel unavailable, using a plain one", exc_info=True)
+                self.layered = False
+                try:
+                    self.root.attributes("-alpha", self.look.alpha)
+                except Exception:
+                    pass
+        from PIL import Image, ImageTk
+        flat = Image.new("RGBA", img.size, looks.rgba(looks.OUTSIDE))
+        flat.alpha_composite(img)
+        if self._photo is not None and (self._photo.width(), self._photo.height()) == img.size:
+            self._photo.paste(flat)
+        else:
+            self._photo = ImageTk.PhotoImage(flat, master=self.root)
+            self.canvas.delete("all")
+            self._img_item = self.canvas.create_image(0, 0, image=self._photo, anchor="nw")
+
+    def _hwnd(self):
+        import ctypes
+        hwnd = self.root.winfo_id()
+        return ctypes.windll.user32.GetParent(hwnd) or hwnd
+
     def _orb_frame(self, phase):
         if self.look is None or not self.look.animated:
             return
-        self.look.frame(self.canvas, self._last_ctx, phase, self._level())
+        self._present(phase)
 
     def _start_anim(self):
         if not self._anim and self.visible and self.orb != "idle" and self.look is not None and self.look.animated:
@@ -403,6 +434,7 @@ class Overlay:
             self.root.deiconify()
             self.root.update_idletasks()
             self._set_clickthrough()
+            self._present(0.0)
         if not self.hider.hold:
             self.hider.touch(len(self.reply))
         self.root.attributes("-topmost", True)
