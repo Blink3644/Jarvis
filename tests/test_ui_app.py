@@ -92,3 +92,14 @@ def test_quit_watchdog_forces_exit_when_main_thread_is_stuck(monkeypatch):
     while not app.exits and time.monotonic() < deadline:
         time.sleep(0.02)
     assert app.exits == [0] and app.done.is_set()
+
+
+def test_move_panel_from_tray_and_panel():
+    from jarvis.core.ui.app import App
+    app = App.__new__(App)
+    app.overlay, app.tray, app.panel_moving = Rec(), Rec(), False
+    app.move_panel(True)
+    assert app.panel_moving and ("set_move_mode", (True,)) in app.overlay.calls
+    assert ("refresh_menu", ()) in app.tray.calls
+    app._move_done()                  # user double-clicked the panel
+    assert not app.panel_moving

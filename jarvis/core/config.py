@@ -68,7 +68,7 @@ DEFAULTS = {
     "startup_greeting": "simple",     # off | simple | brief
     "morning_brief": False,           # opt-in: say the Daily brief at morning_brief_time each day (pc/briefings.py)
     "morning_brief_time": "08:00",
-    "spoken_sentence_limit": 3,
+    "spoken_sentence_limit": 3,       # reply mode "both": speak this many sentences, rest on screen (0 = all)
     # ---- optional integrations (Stage A5), off by default; secrets live in keyring ----
     "calendar_enabled": False,
     "calendar_headsup": False,        # opt-in: say "Heads up" before events (titles are data only)
@@ -86,7 +86,6 @@ DEFAULTS = {
     "link_port": 47390,
     # ---- "clip that": OBS Replay Buffer via OBS's WebSocket server (password in keyring) ----
     "obs_port": 4455,
-    "spoken_sentence_limit_placeholder": None,       # reply mode "both": speak this many sentences, rest on screen (0 = all)
 }
 
 PERSONALITIES = ("butler", "casual", "direct", "jamaican")

@@ -96,9 +96,11 @@ You need: about an hour, and a Google account for the free online notebook.
 3. Set the list back to "Hey Jarvis" and click Save afterwards.
 
 ## 10. Everyday app checks
-Added: 2026-11-17
+Added: 2026-11-17 (steps 3 and 4 added 2026-12-01)
 1. Play a game in borderless or windowed mode with Jarvis running. Expected: no noticeable FPS drop, and you can click through the panel.
 2. Settings > General: tick "Start Jarvis when Windows starts", Save, restart the PC. Expected: Jarvis starts by itself. Untick it afterwards if you don't want that.
+3. Right-click the Jarvis tray icon and click "Move on-screen panel". Expected: the panel appears and says "Drag me where you want me". Drag it somewhere else, then double-click it. Expected: the hint goes away, the tray item is no longer ticked, and you can click through the panel again.
+4. Quit Jarvis from the tray and start it again, then say "Hey Jarvis, what time is it?" Expected: the panel shows up in the spot you dragged it to.
 
 ## 11. Other AI providers (only if you have a key)
 Added: 2026-11-17

@@ -142,6 +142,7 @@ Free AI keys allow only a certain number of questions per minute and per day.
 - **Jarvis doesn't hear me:** Settings → Voice → check the microphone. The level bar should move when you talk. Click **Test wake word**.
 - **It wakes up by itself / doesn't wake up:** Settings → Voice → change the wake-word **sensitivity**.
 - **Screenshot questions show a black picture:** switch the game to **borderless** or **windowed** mode.
+- **The on-screen panel is in the way:** right-click the Jarvis tray icon → **Move on-screen panel**. Drag the panel where you want it, then double-click or right-click it. Jarvis remembers the spot.
 - **Nothing happens when I start it:** look for the tray icon first (Jarvis only runs once). Then run `console_test.bat`, which shows a console with error messages.
 - **Linked PCs can't find each other:** on both PCs, Settings → Linked PCs must be ticked and saved, and the status line should say "On". If Windows Firewall asked about Python, it must be allowed on **Private** networks. If the status says the network is Public, set your home network to Private in Windows Settings → Network & internet. If a PC isn't in the "found" list, pair it by typing its address (shown in Windows Settings → Network & internet → Properties, "IPv4 address").
 - **Something else:** send the end of the log file to whoever gave you Jarvis. Open it by pasting `%APPDATA%\Jarvis\logs` into the File Explorer address bar, then open `jarvis.log`. Your key is never written to the log.
