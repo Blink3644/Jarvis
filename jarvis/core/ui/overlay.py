@@ -7,18 +7,12 @@ nothing drawn, so it costs nothing in games.
 import logging
 import math
 import queue
-import re
 import threading
 import time
 
 log = logging.getLogger(__name__)
 
-LONG_CHARS = 300
-SUMMARY_TAIL = " The details are on screen."
-MAX_SHOWN = 1500
-_SENT = re.compile(r"(?<=[.!?])\s+")
-_LIST = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+", re.M)
-
+MAX_SHOWN = 1500                      # characters of a reply shown at once (the end of it)
 THEMES = {
     "hud": {"bg": "#04121c", "fg": "#bfefff", "dim": "#4f8ba3", "accent": "#35d8ff", "alpha": 0.9, "width": 400},
     "minimal": {"bg": "#202124", "fg": "#f1f3f4", "dim": "#9aa0a6", "accent": "#8ab4f8", "alpha": 0.96, "width": 360},
@@ -26,24 +20,9 @@ THEMES = {
 STATE_COLORS = {"idle": "#35d8ff", "listening": "#3cebaa", "thinking": "#ffbe3c", "speaking": "#78dcff"}
 STATUS_TO_ORB = {"idle": "idle", "listen": "listening", "ptt": "listening", "followup": "listening",
                  "followup_heard": "thinking", "busy": "thinking", "mic_lost": "idle"}
+MOVE_HINT = "Drag me where you want me. Double-click or right-click me when you're done."
 STATUS_LABEL = {"listen": "Listening...", "ptt": "Listening...", "followup": "Still listening...",
                 "busy": "Thinking...", "mic_lost": "Microphone missing"}
-
-
-def split_summary(text):
-    """(spoken, full). Long or list-like replies: speak 1-2 sentences, rest goes on screen."""
-    text = (text or "").strip()
-    if len(text) <= LONG_CHARS and not _LIST.search(text):
-        return text, text
-    sents = [s for s in _SENT.split(text.replace("\n", " ")) if s]
-    spoken = sents[0] if sents else text
-    if len(spoken) < 80 and len(sents) > 1:
-        spoken += " " + sents[1]
-    if len(spoken) > 220:
-        spoken = spoken[:220].rsplit(" ", 1)[0].rstrip(",;:") + "."
-    if spoken and spoken[-1] not in ".!?:":
-        spoken += "."
-    return spoken + SUMMARY_TAIL, text
 
 
 class AutoHide:
@@ -66,6 +45,16 @@ class AutoHide:
         self.deadline = None
 
 
+def clamp_pos(x, y, size, bounds, keep=60):
+    """Keep at least `keep` px of the panel on the desktop, so a saved spot from an unplugged
+    monitor or a changed resolution can't leave it lost off screen. bounds = (left, top, right, bottom)."""
+    w, h = size
+    left, top, right, bottom = bounds
+    x = min(max(x, left - w + keep), right - keep)
+    y = min(max(y, top), bottom - min(h, keep))
+    return int(x), int(y)
+
+
 def _clickthrough(hwnd, on):
     try:
         import ctypes
@@ -81,9 +70,10 @@ def _clickthrough(hwnd, on):
 
 
 class Overlay:
-    def __init__(self, cfg, on_moved=None, clock=time.monotonic, offscreen=False):
+    def __init__(self, cfg, on_moved=None, clock=time.monotonic, offscreen=False, on_move_done=None):
         self.cfg = cfg
         self.on_moved = on_moved
+        self.on_move_done = on_move_done      # called when the user ends move mode on the panel itself
         self.clock = clock
         self.offscreen = offscreen          # tests: place the window far off screen
         self.q = queue.Queue()
@@ -137,9 +127,6 @@ class Overlay:
     def notice(self, msg):
         self._put("notice", msg)
 
-    def show_full(self, text):
-        self._put("full", text)
-
     def set_speaking(self, on):
         self._put("speaking", bool(on))
 
@@ -165,6 +152,8 @@ class Overlay:
             self.canvas.bind("<ButtonPress-1>", self._press)
             self.canvas.bind("<B1-Motion>", self._motion)
             self.canvas.bind("<ButtonRelease-1>", self._release)
+            self.canvas.bind("<Double-Button-1>", self._finish_move)
+            self.canvas.bind("<ButtonPress-3>", self._finish_move)
             self._apply_theme()
         except Exception:
             log.exception("overlay could not start (no display?)")
@@ -239,11 +228,6 @@ class Overlay:
             self.user_line, self.reply = "", job[1]
             self._show()
             self.hider.touch(len(job[1]))
-        elif kind == "full":
-            self.reply = job[1]
-            self.hider.hold = False
-            self._show()
-            self.hider.touch(len(job[1]))
         elif kind == "speaking":
             self.speaking = job[1]
             self.orb = "speaking" if job[1] else "idle"
@@ -253,14 +237,7 @@ class Overlay:
             if self.visible:
                 self._start_anim()
         elif kind == "move":
-            self.move_mode = job[1]
-            if job[1]:
-                self._show()
-                self.hider.hold = True
-            else:
-                self.hider.hold = False
-                self.hider.touch(0)
-            self._set_clickthrough()
+            self._set_move(job[1])
         elif kind == "call":
             job[1]()
         elif kind == "theme":
@@ -268,7 +245,19 @@ class Overlay:
             self._apply_theme()
             self._place()
 
+    def _set_move(self, on):
+        if on == self.move_mode:
+            return
+        self.move_mode = on
+        self.hider.hold = on
+        self._show()                      # redraw with (or without) the drag hint
+        if not on:
+            self.hider.touch(0)
+        self._set_clickthrough()
+
     def _text_block(self):
+        if self.move_mode:
+            return [("fg", MOVE_HINT)]
         parts = []
         if self.user_line:
             parts.append(("dim", "You: " + self.user_line))
@@ -349,8 +338,24 @@ class Overlay:
             return -4000, -4000
         pos = self.cfg.get("overlay_pos")
         if isinstance(pos, (list, tuple)) and len(pos) == 2:
-            return int(pos[0]), int(pos[1])
+            try:
+                return clamp_pos(int(pos[0]), int(pos[1]), self.size, self._desktop())
+            except (TypeError, ValueError):
+                pass
         return self.root.winfo_screenwidth() - self.size[0] - 24, 40
+
+    def _desktop(self):
+        """(left, top, right, bottom) of all monitors together (Windows), else the main screen."""
+        try:
+            import ctypes
+            m = ctypes.windll.user32.GetSystemMetrics
+            left, top = m(76), m(77)              # SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN
+            w, h = m(78), m(79)                   # SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN
+            if w > 0 and h > 0:
+                return left, top, left + w, top + h
+        except Exception:
+            pass
+        return 0, 0, self.root.winfo_screenwidth(), self.root.winfo_screenheight()
 
     def _place(self):
         x, y = self._pos()
@@ -393,6 +398,17 @@ class Overlay:
     def _motion(self, e):
         if self.move_mode and self._drag:
             self.root.geometry(f"+{e.x_root - self._drag[0]}+{e.y_root - self._drag[1]}")
+
+    def _finish_move(self, e=None):
+        if not self.move_mode:
+            return
+        self._drag = None
+        self._set_move(False)
+        if self.on_move_done:
+            try:
+                self.on_move_done()
+            except Exception:
+                log.exception("on_move_done failed")
 
     def _release(self, e):
         if self.move_mode and self._drag:

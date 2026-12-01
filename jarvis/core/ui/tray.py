@@ -45,8 +45,11 @@ def make_icon(state, size=64):
 
 
 class Tray:
-    def __init__(self, on_open_settings, on_toggle_mute, on_quit, linked_pcs=None):
+    def __init__(self, on_open_settings, on_toggle_mute, on_quit, linked_pcs=None,
+                 on_move_panel=None, is_moving=None):
         self.on_open_settings = on_open_settings
+        self.on_move_panel = on_move_panel    # (on: bool) -> None: turn the panel's move mode on/off
+        self.is_moving = is_moving or (lambda: False)
         self.linked_pcs = linked_pcs          # () -> ["Laptop: on", ...] (Jarvis Link), shown as a submenu
         self.on_toggle_mute = on_toggle_mute
         self.on_quit = on_quit
@@ -67,6 +70,8 @@ class Tray:
             pystray.MenuItem(f"Jarvis {__version__}", None, enabled=False),
             pystray.MenuItem("Open settings", lambda i, it: self.on_open_settings(), default=True),
             pystray.MenuItem("Mute mic", self._toggle_mute, checked=lambda it: self.muted),
+            pystray.MenuItem("Move on-screen panel", self._toggle_move, checked=lambda it: self._moving(),
+                             visible=lambda it: self.on_move_panel is not None),
             pystray.MenuItem("Linked PCs", pystray.Menu(self._linked_items), visible=lambda it: bool(self._linked())),
             pystray.MenuItem("Quit", lambda i, it: self._quit()))
 
@@ -81,6 +86,16 @@ class Tray:
         import pystray
         return [pystray.MenuItem(line, None, enabled=False) for line in self._linked()] or \
             [pystray.MenuItem("None paired", None, enabled=False)]
+
+    def _moving(self) -> bool:
+        try:
+            return bool(self.is_moving())
+        except Exception:
+            return False
+
+    def _toggle_move(self, icon=None, item=None):
+        if self.on_move_panel:
+            self.on_move_panel(not self._moving())
 
     def _toggle_mute(self, icon=None, item=None):
         self.set_muted(not self.muted)
@@ -115,6 +130,14 @@ class Tray:
                 ic.update_menu()
             except Exception:
                 log.exception("tray refresh failed")
+
+    def refresh_menu(self):
+        ic = self._icon
+        if ic:
+            try:
+                ic.update_menu()
+            except Exception:
+                log.exception("tray menu refresh failed")
 
     def set_state(self, state):
         """Accepts a tray state or a voice-loop status string."""

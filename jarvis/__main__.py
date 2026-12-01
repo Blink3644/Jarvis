@@ -21,7 +21,7 @@ log = logging.getLogger("jarvis")
 HELP = """Commands:
   /key        set or change your Gemini API key (hidden while you type)
   /usage      requests used today vs the free limit
-  /personality butler|casual|direct     /reply spoken|text|both
+  /personality butler|casual|direct|jamaican    /reply spoken|text|both
   /history    session|log|remember      /clearhistory  delete saved history
   /clear      forget this conversation
  Voice:

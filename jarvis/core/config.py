@@ -19,7 +19,7 @@ DEFAULTS = {
     # models). Keys live in Windows Credential Manager, never here. Daily limits for other
     # providers are keyed "<provider id>/<model>".
     "providers": [{"id": "gemini", "kind": "gemini", "name": "Google Gemini", "enabled": True}],
-    "personality": "butler",          # butler | casual | direct
+    "personality": "butler",          # butler | casual | direct | jamaican
     "user_title": "sir",
     "reply_mode": "both",             # spoken | text | both (used from Stage A2)
     "history_mode": "session",        # session | log | remember
@@ -68,7 +68,7 @@ DEFAULTS = {
     "startup_greeting": "simple",     # off | simple | brief
     "morning_brief": False,           # opt-in: say the Daily brief at morning_brief_time each day (pc/briefings.py)
     "morning_brief_time": "08:00",
-    "spoken_sentence_limit": 3,
+    "spoken_sentence_limit": 3,       # reply mode "both": speak this many sentences, rest on screen (0 = all)
     # ---- optional integrations (Stage A5), off by default; secrets live in keyring ----
     "calendar_enabled": False,
     "calendar_headsup": False,        # opt-in: say "Heads up" before events (titles are data only)
@@ -86,10 +86,9 @@ DEFAULTS = {
     "link_port": 47390,
     # ---- "clip that": OBS Replay Buffer via OBS's WebSocket server (password in keyring) ----
     "obs_port": 4455,
-    "spoken_sentence_limit_placeholder": None,       # reply mode "both": speak this many sentences, rest on screen (0 = all)
 }
 
-PERSONALITIES = ("butler", "casual", "direct")
+PERSONALITIES = ("butler", "casual", "direct", "jamaican")
 HISTORY_MODES = ("session", "log", "remember")
 REPLY_MODES = ("spoken", "text", "both")
 STT_MODELS = ("base.en", "small.en")

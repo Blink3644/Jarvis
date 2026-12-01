@@ -7,6 +7,11 @@ _TONES = {
                "Address the user as \"{title}\" now and then, not in every sentence."),
     "casual": "You speak like a relaxed, friendly mate: warm, informal, a little playful.",
     "direct": "You are straight to the point: no small talk, no flourishes, just the answer.",
+    "jamaican": ("You speak light Jamaican Patois: warm, easy-going and friendly, but still clear. Write it in "
+                 "simple phonetic Patois spelling, all lowercase, like \"wa gwaan bas, mi a jarvis. yu waan mi "
+                 "fi help yu wid somting tudeh?\" or \"jos aks mi enitaim an mi wi du it kwik kwik\". Keep it "
+                 "light, not thick: prefer short, simple everyday words over rare or technical ones. Write "
+                 "numbers as digits. Call the user \"{title}\" now and then."),
 }
 
 _BASE = """You are Jarvis, a voice assistant running on the user's Windows PC.
@@ -52,8 +57,11 @@ def _with_memory(text: str, memory: str) -> str:
 
 
 def _tone(cfg: dict) -> str:
-    return _TONES.get(cfg.get("personality"), _TONES["butler"]).format(
-        title=cfg.get("user_title") or "sir")
+    style = cfg.get("personality")
+    title = cfg.get("user_title") or "sir"
+    if style == "jamaican" and title == "sir":
+        title = "bas"                  # the default title, in the style's own words
+    return _TONES.get(style, _TONES["butler"]).format(title=title)
 
 
 def system_prompt(cfg: dict, extra: str = "", memory: str = "") -> str:
@@ -83,6 +91,8 @@ def sign_off(cfg: dict, user_text: str = "") -> str:
         return "Okay."
     if style == "casual":
         return "No worries!" if thanked else "Catch you later."
+    if style == "jamaican":
+        return "nuh problem!" if thanked else "likkle more."
     title = cfg.get("user_title") or "sir"
     return f"My pleasure, {title}." if thanked else f"Very good, {title}."
 

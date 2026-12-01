@@ -96,9 +96,11 @@ You need: about an hour, and a Google account for the free online notebook.
 3. Set the list back to "Hey Jarvis" and click Save afterwards.
 
 ## 10. Everyday app checks
-Added: 2026-11-17
+Added: 2026-11-17 (steps 3 and 4 added 2026-12-01)
 1. Play a game in borderless or windowed mode with Jarvis running. Expected: no noticeable FPS drop, and you can click through the panel.
 2. Settings > General: tick "Start Jarvis when Windows starts", Save, restart the PC. Expected: Jarvis starts by itself. Untick it afterwards if you don't want that.
+3. Right-click the Jarvis tray icon and click "Move on-screen panel". Expected: the panel appears and says "Drag me where you want me". Drag it somewhere else, then double-click it. Expected: the hint goes away, the tray item is no longer ticked, and you can click through the panel again.
+4. Quit Jarvis from the tray and start it again, then say "Hey Jarvis, what time is it?" Expected: the panel shows up in the spot you dragged it to.
 
 ## 11. Other AI providers (only if you have a key)
 Added: 2026-11-17
@@ -112,7 +114,15 @@ Added: 2026-12-01
 1. Open Settings and click the "?" at the bottom left, next to "Tests to run". Expected: a window "Tests to run on a real PC" opens with bold headings and numbered steps, and you can scroll it.
 2. Settings > About > "Show tests to run". Expected: the same window opens.
 
-## 13. Hardware notes next to settings
+## 13. Jamaican Jarvis
+Added: 2026-12-01
+Runs on the CPU: no graphics card needed. The first use downloads about 115 MB, so be online.
+1. Settings > Personality: pick "Jamaican (light Patois)". In the voice list pick "jamaican". Click Save.
+2. Say: "Hey Jarvis, what time is it?" Expected: a reply in light Patois on screen. The first reply or two may still be in the normal British voice while the Jamaican voice downloads (up to a minute or two).
+3. After a minute, say: "Hey Jarvis, set a timer for 10 minutes." Expected: a Jamaican-accented voice answers, and the spoken words start within about 3 seconds of you finishing. Tell the owner which words were hard to understand.
+4. Settings: put Personality back to "Butler" and the voice back to "en-GB-RyanNeural", then Save. Expected: Jarvis sounds normal again.
+
+## 14. Hardware notes next to settings
 Added: 2026-12-01
 1. Open Settings > Voice. Expected: under "Use graphics card for speech" a grey line starts "Hardware:" and says it needs a DirectX 12 graphics card and that AMD, Intel and NVIDIA all work. Under the speech recognition model and the wake word, grey lines say no graphics card is needed.
 2. Settings > AI providers: add "Ollama (local)". Expected: its box has a grey "Hardware:" line saying it needs a strong graphics card (NVIDIA, or a supported AMD Radeon card).

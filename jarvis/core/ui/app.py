@@ -106,11 +106,13 @@ class App:
         self.va = None
         self.settings = None
         self.done = threading.Event()
-        self.overlay = Overlay(cfg, on_moved=self._moved)
-        self.tray = Tray(self.open_settings, self._mute, self.quit, linked_pcs=linked_pc_lines)
+        self.overlay = Overlay(cfg, on_moved=self._moved, on_move_done=self._move_done)
+        self.tray = Tray(self.open_settings, self._mute, self.quit, linked_pcs=linked_pc_lines,
+                         on_move_panel=self.move_panel, is_moving=lambda: self.panel_moving)
         self.ui = FrontEnd(self.overlay, self.tray)
         self._start_voice = start_voice
         self.update_info = None
+        self.panel_moving = False      # tray tick for "Move on-screen panel" (the panel applies it on its own thread)
 
     # ---------- lifecycle ----------
     def run(self):
@@ -267,6 +269,16 @@ class App:
     def _moved(self, x, y):
         self.cfg["overlay_pos"] = [x, y]
         config.save(self.cfg)
+
+    def move_panel(self, on=True):
+        """Tray "Move on-screen panel": the panel stops being click-through so it can be dragged."""
+        self.panel_moving = bool(on)
+        self.overlay.set_move_mode(self.panel_moving)
+        self.tray.refresh_menu()
+
+    def _move_done(self):
+        self.panel_moving = False
+        self.tray.refresh_menu()       # the panel ended move mode itself (double/right-click)
 
     def _mute(self, muted=None):
         if self.va:
