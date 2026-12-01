@@ -191,7 +191,7 @@
   %APPDATA%/Jarvis/wakewords/. cfg wake_model = "hey_jarvis" or a file name there; wakewords.load() falls back to
   hey_jarvis if missing/broken; Save hot-swaps the model (app._swap_wake). Smoke-tested with a copy of the built-in ONNX;
   NOT verified: a real Colab-trained model.
-- Moving the panel (2026-12-01): tray "Move on-screen panel" (ticked while on) -> `App.move_panel` -> `overlay.set_move_mode`. In move mode the panel isn't click-through and shows `MOVE_HINT`; double-click or right-click it ends move mode (`on_move_done` unticks the tray item). The tray tick reads `App.panel_moving`, not the overlay, because the overlay applies jobs later on its own thread. Saved `overlay_pos` is clamped to the whole desktop (all monitors, `GetSystemMetrics` virtual screen) so an unplugged monitor can't lose the panel (`overlay.clamp_pos`).
+- Moving the panel (2026-12-01): tray "Move on-screen panel" (ticked while on) -> `App.move_panel` -> `overlay.set_move_mode`. In move mode the panel isn't click-through and shows `MOVE_HINT`; double-click or right-click it ends move mode (`on_move_done` unticks the tray item). The tray tick reads `App.panel_moving`, not the overlay, because the overlay applies jobs later on its own thread. Saved `overlay_pos` is clamped to the whole desktop (all monitors, `GetSystemMetrics` virtual screen) so an unplugged monitor can't lose the panel (`overlay.clamp_pos`). While a drag is in progress `_place` only resizes, so a reply arriving mid-drag doesn't snap the panel back. Tray hover text adds "- mic muted" / "- microphone missing" (`Tray.TIP_STATE`).
 - NOT verified: real look on screen, dragging the panel on a real PC (MANUAL_TESTS 10), game FPS, autostart reboot.
 
 ## Voice fixes (2026-11-17, merged to main)

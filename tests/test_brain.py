@@ -3,7 +3,7 @@ import socket
 
 from jarvis.core import config
 from jarvis.core.brain import BACKUP_NOTICE, Brain, classify
-from jarvis.core.registry import Registry, Tool
+from jarvis.core.registry import Registry
 from jarvis.pc import basic_tools
 
 from .conftest import FakeClient, api_error, call_chunk, text_chunks

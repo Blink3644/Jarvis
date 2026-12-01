@@ -358,8 +358,11 @@ class Overlay:
         return 0, 0, self.root.winfo_screenwidth(), self.root.winfo_screenheight()
 
     def _place(self):
-        x, y = self._pos()
         w, h = self.size
+        if self._drag:                    # mid-drag: only resize, don't snap back to the old saved spot
+            self.root.geometry(f"{w}x{h}")
+            return
+        x, y = self._pos()
         self.root.geometry(f"{w}x{h}+{x}+{y}")
 
     def _show(self):

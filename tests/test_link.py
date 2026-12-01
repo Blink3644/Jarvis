@@ -10,7 +10,7 @@ from jarvis.core.link import discovery as disc
 from jarvis.core.link import identity, messages, pairing
 from jarvis.core.link.peers import Peer, PeerStore
 from jarvis.core.link.transport import Link, LinkError, Offline, split_address
-from jarvis.core.registry import Registry, Tool
+from jarvis.core.registry import Registry
 from tests.conftest import MemoryKeyring
 
 

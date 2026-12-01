@@ -1,6 +1,5 @@
 """Stage A8: Gemini Live mode with a fake Live connection (no network)."""
 import asyncio
-import threading
 from types import SimpleNamespace as NS
 
 import numpy as np

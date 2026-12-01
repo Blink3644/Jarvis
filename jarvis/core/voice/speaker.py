@@ -79,7 +79,7 @@ class Speaker:
         self.offline_until = 0.0
         self.first_audio_at = 0.0
         self._speaking = False
-        self._jamaican = None             # loaded on first use (jamaican.py)
+        self._jamaican = jamaican.JamaicanVoice()   # cheap: the model loads on first use (jamaican.py)
         threading.Thread(target=self._synth_loop, name="tts-synth", daemon=True).start()
         threading.Thread(target=self._play_loop, name="tts-play", daemon=True).start()
         threading.Thread(target=self._warm_up, name="tts-warm", daemon=True).start()
@@ -161,8 +161,6 @@ class Speaker:
         """The Jamaican voice if it's picked and ready (else None: the normal voice speaks)."""
         if self.cfg.get("tts_voice") != jamaican.VOICE_ID:
             return None
-        if self._jamaican is None:
-            self._jamaican = jamaican.JamaicanVoice()
         try:
             return self._jamaican if self._jamaican.ready() else None
         except Exception:

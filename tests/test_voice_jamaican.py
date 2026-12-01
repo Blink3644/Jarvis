@@ -173,3 +173,11 @@ def test_broken_model_file_is_tried_once(monkeypatch, tmp_path):
     v = jm.JamaicanVoice()
     assert not v.ready() and not v.ready() and not v.ready()
     assert v.broken and loads == [1]
+
+
+def test_speaker_makes_one_jamaican_voice(spk):
+    """Created up front, so the warm-up and the first sentence can't each start a download."""
+    first = spk._jamaican
+    assert first is not None
+    spk._jamaican_voice()
+    assert spk._jamaican is first

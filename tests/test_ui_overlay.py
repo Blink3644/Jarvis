@@ -106,3 +106,22 @@ def test_overlay_move_mode_threaded():
     ov.stop()
     time.sleep(0.2)
     assert not ov.failed
+
+
+def test_tray_tooltip_says_why_icon_is_grey_or_red():
+    t = tray.Tray(lambda: None, lambda m: None, lambda: None)
+    assert t._tip().startswith("Jarvis ") and " - " not in t._tip()
+    t.set_muted(True)
+    assert t._tip().endswith(" - mic muted")
+    t.set_muted(False)
+    t.set_state("mic_lost")
+    assert t._tip().endswith(" - microphone missing")
+
+
+def test_panel_does_not_snap_back_mid_drag():
+    ov = overlay.Overlay({"theme": "hud", "overlay_pos": [100, 100]})
+    calls = []
+    ov.root = type("R", (), {"geometry": lambda self, g: calls.append(g)})()
+    ov._drag = (5, 5)
+    ov._place()
+    assert calls == ["400x80"]                 # size only, position left to the drag

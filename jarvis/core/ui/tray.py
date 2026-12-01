@@ -58,10 +58,13 @@ class Tray:
         self._icon = None
         self._lock = threading.Lock()
 
-    @staticmethod
-    def _tip():
+    TIP_STATE = {"muted": "mic muted", "warning": "microphone missing"}
+
+    def _tip(self):
+        """Hover text: the version, plus a reason when the icon is grey or red."""
         from jarvis import __version__
-        return f"Jarvis {__version__}"
+        extra = self.TIP_STATE.get(self._shown())
+        return f"Jarvis {__version__}" + (f" - {extra}" if extra else "")
 
     def _menu(self):
         import pystray
@@ -127,6 +130,7 @@ class Tray:
         if ic:
             try:
                 ic.icon = make_icon(self._shown())
+                ic.title = self._tip()
                 ic.update_menu()
             except Exception:
                 log.exception("tray refresh failed")

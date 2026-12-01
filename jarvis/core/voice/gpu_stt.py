@@ -7,7 +7,6 @@ engine (faster-whisper) answers instead. See gpu_worker.py for why it runs in it
 """
 import json
 import logging
-import os
 import struct
 import subprocess
 import sys

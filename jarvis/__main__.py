@@ -190,7 +190,6 @@ def start_voice(cfg, brain, ui):
 
 
 def voice_command(cmd, arg, cfg, va):
-    from jarvis.core.voice import devices
     from jarvis.core.voice.mic import level
 
     def onoff(key, label):
