@@ -205,7 +205,12 @@ class Look:
     q_kind, body_kind, head_kind = "ui", "ui", "ui_bold"
     q_px, body_px, head_px = 13, 14.5, 11
 
-    def __init__(self):
+    MIN_W, MAX_W = 0.8, 1.8            # how far a look can be resized, as a share of its normal width
+
+    def __init__(self, width=None, right=False):
+        normal = type(self).width
+        self.width = normal if not width else max(normal * self.MIN_W, min(normal * self.MAX_W, float(width)))
+        self.right = bool(right)           # orb on the right-hand side of the text
         self.base = None
         self.ctx = None
         self.k = 1.0
@@ -223,6 +228,22 @@ class Look:
         st[1] += (speed - st[1]) * min(1.0, dt * 3.0)
         st[0] = (st[0] + st[1] * dt) % 360.0
         return st[0]
+
+    def X(self, x):
+        """Mirror an x position when the orb sits on the right."""
+        return self.width - x if self.right else x
+
+    def XB(self, x0, x1):
+        a, b = self.X(x0), self.X(x1)
+        return min(a, b), max(a, b)
+
+    def tx(self, orb_side, far_side):
+        """Where the text starts: after the orb (orb_side) or, with the orb on the right, at far_side."""
+        return far_side if self.right else orb_side
+
+    @property
+    def cx(self):
+        return self.X(self.CX)
 
     def color(self, ctx):
         return STATE_COLORS.get(ctx["state"], self.accent) if ctx["state"] != "idle" else self.accent
@@ -313,8 +334,9 @@ class ArcReactor(Look):
     def layout(self, ctx):
         col = self.color(ctx)
         parts = [("J.A.R.V.I.S", self.accent)] + ([("// " + ctx["word"], col)] if ctx["word"] else [])
-        self._line_x = self.head(108, 14, parts) + 2
-        bottom = self.column(108, 36, self.width - 126, ctx)
+        tx, wrap_w = self.tx(108, 18), self.width - 126
+        self._line = (self.head(tx, 14, parts) + 2, tx + wrap_w)
+        bottom = self.column(tx, 36, wrap_w, ctx)
         return max(bottom + 18, 126)
 
     def paint(self, p, ctx):
@@ -323,22 +345,23 @@ class ArcReactor(Look):
         for y in range(3, int(h), 4):                              # faint scan lines
             p.line((2, y, w - 2, y), rgba("#0a1e2b", 160), 1)
         p.rrect((0.5, 0.5, w - 0.5, h - 0.5), 4, outline="#12384a", width=1)
-        p.line((self._line_x, 20, w - 18, 20), "#1d4f63", 1)
+        if self._line[1] - self._line[0] > 10:
+            p.line((self._line[0], 20, self._line[1], 20), "#1d4f63", 1)
         acc = "#ffffff" if ctx["move"] else self.accent
         L = 16
         for (x0, y0, sx, sy) in ((1, 1, 1, 1), (w - 1, 1, -1, 1), (1, h - 1, 1, -1), (w - 1, h - 1, -1, -1)):
             p.line((x0, y0 + sy * L, x0, y0, x0 + sx * L, y0), acc, 2)
         if ctx["move"]:
             p.rrect((1, 1, w - 1, h - 1), 4, outline=self.accent, width=2)
-        cx, cy, R = self.CX, self.CY, self.R
+        cx, cy, R = self.cx, self.CY, self.R
         p.glow(lambda pen, d: pen.circle(cx, cy, R + 2, fill=255, d=d), col, 9, 0.8)
 
     def sprite_boxes(self):
         m = self.R + 26
-        return [(self.CX - m, self.CY - m, self.CX + m, self.CY + m)]
+        return [(self.cx - m, self.CY - m, self.cx + m, self.CY + m)]
 
     def sprite(self, p, box, phase, level):
-        cx, cy, R, st = self.CX, self.CY, self.R, self.ctx["state"]
+        cx, cy, R, st = self.cx, self.CY, self.R, self.ctx["state"]
         col = self.color(self.ctx)
         for i in range(36):                         # the tick marks are the voice meter
             if st == "speaking":
@@ -374,16 +397,17 @@ class HoloGlass(Look):
 
     def layout(self, ctx):
         G, k, col = self.G, self.k, self.color(ctx)
+        tx = self.tx(86, G + 22)
         f = font("ui_semi", 16 * k)
-        self.texts.append((86, G + 10, "Jarvis", f, "#e8fbff"))
+        self.texts.append((tx, G + 10, "Jarvis", f, "#e8fbff"))
         self._pill = None
         if ctx["word"]:
             pf = font("ui", 11.5 * k)
-            x = 86 + f.getlength("Jarvis") / k + 12
+            x = tx + f.getlength("Jarvis") / k + 12
             tw = pf.getlength(ctx["word"].lower()) / k
             self._pill = (x, G + 14, x + tw + 18, G + 32, mix(col, self.bg, 0.62))
             self.texts.append((x + 9, G + 15.5, ctx["word"].lower(), pf, mix(col, "#ffffff", 0.5)))
-        bottom = self.column(86, G + 42, self.width - 86 - G - 22, ctx)
+        bottom = self.column(tx, G + 42, self.width - 86 - G - 22, ctx)
         return max(bottom + 30 + G, 116)
 
     def paint(self, p, ctx):
@@ -401,13 +425,13 @@ class HoloGlass(Look):
 
     def sprite_boxes(self):
         m, G = self.OR + 34, self.G            # roomy, so the orb's glow fades out before the box edge
-        return [(self.CX - m, self.CY - m, self.CX + m, self.CY + m),
-                (G + 14, self.h - G - 32, G + 24 + self.BARS * 8, self.h - G - 6)]
+        b0, b1 = self.XB(G + 14, G + 24 + self.BARS * 8)    # voice bars sit under the orb
+        return [(self.cx - m, self.CY - m, self.cx + m, self.CY + m), (b0, self.h - G - 32, b1, self.h - G - 6)]
 
     def sprite(self, p, box, phase, level):
         st, col = self.ctx["state"], self.color(self.ctx)
         if box[1] < self.CY < box[3]:              # the orb
-            cx, cy, r = self.CX, self.CY, self.OR
+            cx, cy, r = self.cx, self.CY, self.OR
             pulse = level * 5 if st == "speaking" else (1.5 + 1.5 * math.sin(phase * 4)) if st != "idle" else 1
             p.soft(cx, cy, r + 2 + pulse, col, 5, 1.3)
             p.circle(cx, cy, r, fill=mix(col, "#ffffff", 0.55))
@@ -443,8 +467,9 @@ class Tactical(Look):
     CUT, BAR = 14, 26
 
     def layout(self, ctx):
-        bottom = self.column(78, self.BAR + 10, self.width - 94, ctx, quote=False, q_prefix="> ")
-        self._cursor = (78, bottom + 2)
+        tx = self.tx(78, 16)
+        bottom = self.column(tx, self.BAR + 10, self.width - 94, ctx, quote=False, q_prefix="> ")
+        self._cursor = (tx, bottom + 2)
         h = max(bottom + 34, 118)
         k = self.k
         hf = font(self.head_kind, self.head_px * k)
@@ -480,9 +505,10 @@ class Tactical(Look):
 
     def sprite_boxes(self):
         h, B = self.h, self.BAR
-        cx, cy = 40, B + 46
+        cx, cy = self.X(40), B + 46
         x, y = self._cursor
-        return [(cx - 30, cy - 30, cx + 30, cy + 30), (10, h - 18, 80, h - 4), (x - 2, y - 2, x + 12, y + 17)]
+        m0, m1 = self.XB(10, 80)
+        return [(cx - 30, cy - 30, cx + 30, cy + 30), (m0, h - 18, m1, h - 4), (x - 2, y - 2, x + 12, y + 17)]
 
     @staticmethod
     def _hex(cx, cy, r):
@@ -494,7 +520,7 @@ class Tactical(Look):
 
     def sprite(self, p, box, phase, level):
         st, col, B = self.ctx["state"], self.color(self.ctx), self.BAR
-        cx, cy = 40, B + 46
+        cx, cy = self.X(40), B + 46
         if box[0] < cx < box[2] and box[1] < cy < box[3]:
             r = 13 + (4 * level if st == "speaking" else 1.5 * math.sin(phase * 4) if st != "idle" else 0)
             p.polygon(self._hex(cx, cy, 22), outline=mix(col, "#ffffff", 0.3), width=2)
@@ -503,7 +529,8 @@ class Tactical(Look):
         elif box[1] > self.h - 20:                 # segment meter
             lit = round(level * 10) if st == "speaking" else (int(phase * 8) % 11 if st == "thinking" else 0)
             for i in range(10):
-                p.rrect((14 + i * 6, self.h - 13, 18.5 + i * 6, self.h - 8.5), 1, fill=col if i < lit else "#12384a")
+                a, b = self.XB(14 + i * 6, 18.5 + i * 6)
+                p.rrect((a, self.h - 13, b, self.h - 8.5), 1, fill=col if i < lit else "#12384a")
         elif st == "speaking" and int(phase * 2.5) % 2 == 0:   # blinking cursor
             x, y = self._cursor
             p.rect((x, y, x + 7, y + 13), fill=col)
@@ -515,8 +542,8 @@ class Waveform(Look):
     bg, dim = "#08161f", "#7aa6b8"
     N, BAND = 48, 46
 
-    def __init__(self):
-        super().__init__()
+    def __init__(self, width=None, right=False):
+        super().__init__(width, right)
         self.history = [0.0] * self.N
 
     def layout(self, ctx):
@@ -578,23 +605,26 @@ class Orbit(Look):
     BX = 132
 
     def layout(self, ctx):
-        tx = self.BX + 22
+        tx, wrap_w = self.tx(self.BX + 22, 18), self.width - self.BX - 40
         head = "JARVIS  ·  " + ctx["word"] if ctx["word"] else "JARVIS"
         self.head(tx, 16, [(head, self.color(ctx))])
-        bottom = self.column(tx, 36, self.width - tx - 18, ctx, rule="#163545")
+        bottom = self.column(tx, 36, wrap_w, ctx, rule="#163545")
         h = max(bottom + 16, 2 * self.R + 24)
         self._cy = h / 2
         return h
 
     def paint(self, p, ctx):
         w, h, BX, col = self.width, self.h, self.BX, self.color(ctx)
-        cx, cy, R = self.CX, self._cy, self.R
+        cx, cy, R = self.cx, self._cy, self.R
         edge = self.accent if ctx["move"] else "#2c6a82"
         p.glow(lambda pen, d: pen.circle(cx, cy, R, fill=255, d=d), col, 9, 0.9)
-        p.rrect((BX, 1, w - 1, h - 1), 16, fill=rgba(self.bg), outline=edge, width=2 if ctx["move"] else 1)
-        p.polygon((BX + 1.5, cy - 9, BX - 11, cy, BX + 1.5, cy + 9), fill=rgba(self.bg))
-        p.line((BX + 0.5, cy - 9, BX - 11, cy, BX + 0.5, cy + 9), edge, 1)
-        p.rrect((BX + 6, 16, BX + 9, h - 16), 1.5, fill=col)
+        X = self.X
+        b0, b1 = self.XB(BX, w - 1)                  # the speech bubble, on the far side from the ring
+        p.rrect((b0, 1, b1, h - 1), 16, fill=rgba(self.bg), outline=edge, width=2 if ctx["move"] else 1)
+        p.polygon((X(BX + 1.5), cy - 9, X(BX - 11), cy, X(BX + 1.5), cy + 9), fill=rgba(self.bg))
+        p.line((X(BX + 0.5), cy - 9, X(BX - 11), cy, X(BX + 0.5), cy + 9), edge, 1)
+        s0, s1 = self.XB(BX + 6, BX + 9)
+        p.rrect((s0, 16, s1, h - 16), 1.5, fill=col)
         p.circle(cx, cy, R, fill="#061520", outline="#1d4f63", width=1)
         p.circle(cx, cy, 26, fill=mix(col, "#061520", 0.86))
         for kk in range(48):                         # fixed tick ring
@@ -605,10 +635,10 @@ class Orbit(Look):
 
     def sprite_boxes(self):
         m = self.R + 14
-        return [(self.CX - m, self._cy - m, self.CX + m, self._cy + m)]
+        return [(self.cx - m, self._cy - m, self.cx + m, self._cy + m)]
 
     def sprite(self, p, box, phase, level):
-        cx, cy, R, st = self.CX, self._cy, self.R, self.ctx["state"]
+        cx, cy, R, st = self.cx, self._cy, self.R, self.ctx["state"]
         col = self.color(self.ctx)
         spd = {"speaking": 1.0, "thinking": 1.6, "listening": 0.6}.get(st, 0.0)
         a1, a2 = self.spin("a1", 40 * spd, phase), self.spin("a2", -55 * spd, phase)
@@ -641,8 +671,9 @@ class Neon(Look):
     def layout(self, ctx):
         G = self.G
         parts = [("JARVIS", self.accent)] + ([(ctx["word"], "#ff6fd8")] if ctx["word"] else [])
-        self.head(86, G + 14, parts)
-        bottom = self.column(86, G + 32, self.width - 86 - G - 18, ctx)
+        tx = self.tx(86, G + 18)
+        self.head(tx, G + 14, parts)
+        bottom = self.column(tx, G + 32, self.width - 86 - G - 18, ctx)
         return max(bottom + 16 + G, 100)
 
     def paint(self, p, ctx):
@@ -669,10 +700,10 @@ class Neon(Look):
 
     def sprite_boxes(self):
         m = self.OR + 22
-        return [(self.CX - m, self.CY - m, self.CX + m, self.CY + m)]
+        return [(self.cx - m, self.CY - m, self.cx + m, self.CY + m)]
 
     def sprite(self, p, box, phase, level):
-        cx, cy, r, st = self.CX, self.CY, self.OR, self.ctx["state"]
+        cx, cy, r, st = self.cx, self.CY, self.OR, self.ctx["state"]
         pp = level * 4 if st == "speaking" else (1.2 * math.sin(phase * 4) if st != "idle" else 0)
         p.soft(cx, cy, r + pp, self.PINK, 3.5, 1.8, ring=3)
         p.circle(cx, cy, r + pp, outline="#ff7de0", width=2)
@@ -689,19 +720,20 @@ class Minimal(Look):
 
     def layout(self, ctx):
         k = self.k
+        tx = self.tx(36, 16)
         f = font("ui_semi", 13.5 * k)
-        self.texts.append((36, 12, "Jarvis", f, self.fg))
+        self.texts.append((tx, 12, "Jarvis", f, self.fg))
         if ctx["word"]:
-            self.texts.append((36 + f.getlength("Jarvis") / k + 8, 12.5, "·  " + ctx["word"].lower(),
+            self.texts.append((tx + f.getlength("Jarvis") / k + 8, 12.5, "·  " + ctx["word"].lower(),
                                font("ui", 13 * k), self.dim))
-        bottom = self.column(36, 34, self.width - 52, ctx)
+        bottom = self.column(tx, 34, self.width - 52, ctx)
         return max(bottom + 12, 52)
 
     def paint(self, p, ctx):
         w, h = self.width, self.h
         edge = self.accent if ctx["move"] else "#3a3c42"
         p.rrect((0.5, 0.5, w - 0.5, h - 0.5), 10, fill=rgba(self.bg), outline=edge, width=2 if ctx["move"] else 1)
-        p.circle(21, 21.5, 5, fill=self.accent)
+        p.circle(self.X(21), 21.5, 5, fill=self.accent)
 
 
 LOOKS = {cls.key: cls for cls in (ArcReactor, HoloGlass, Tactical, Waveform, Orbit, Neon, Minimal)}
@@ -709,5 +741,6 @@ LABELS = {"hud": "Arc Reactor (glowing orb)", "glass": "Holo Glass", "tactical":
           "waveform": "Waveform", "orbit": "Orbit", "neon": "Neon", "minimal": "Minimal"}
 
 
-def get(key):
-    return LOOKS.get(key, ArcReactor)()
+def get(key, width=None, right=False):
+    """A look by its settings key. width: the user's resized width (None = normal). right: orb on the right."""
+    return LOOKS.get(key, ArcReactor)(width, right)

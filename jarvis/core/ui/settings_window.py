@@ -35,6 +35,7 @@ NEW_DEFAULTS = {
     "start_with_windows": False,
     "startup_greeting": "simple",     # off | simple | brief
     "theme": "hud",                   # hud | minimal
+    "orb_side": "left",               # left | right
     "settings_theme": "standard",     # settings_themes.LABELS
 }
 
@@ -46,6 +47,7 @@ HISTORY_LABELS = {"session": "Session only (forget when Jarvis closes)",
                   "log": "Save a readable log (Jarvis doesn't reuse it)",
                   "remember": "Remember recent conversations (sends more data to your AI services)"}
 GREETING_LABELS = {"off": "Off", "simple": "Simple greeting", "brief": "Daily brief"}
+ORB_SIDE_LABELS = {"left": "Left", "right": "Right"}
 THEME_LABELS = dict(LOOK_LABELS)   # hud (Arc Reactor) | glass | tactical | waveform | orbit | neon | minimal
 SETTINGS_THEME_LABELS = dict(settings_themes.LABELS)   # standard (default) | one per pop-up look
 VOICES = ["en-GB-RyanNeural", "en-GB-ThomasNeural", "en-GB-SoniaNeural", "en-US-GuyNeural",
@@ -234,6 +236,7 @@ def build_cfg(base: dict, form: dict) -> tuple[dict, list[str]]:
                        ("reply_mode", config.REPLY_MODES), ("auto_look", tuple(AUTO_LOOK_LABELS)),
                        ("stt_model", config.STT_MODELS),
                        ("startup_greeting", tuple(GREETING_LABELS)), ("theme", tuple(THEME_LABELS)),
+                       ("orb_side", tuple(ORB_SIDE_LABELS)),
                        ("settings_theme", tuple(SETTINGS_THEME_LABELS))):
         if k in f:
             if f[k] not in allowed:
@@ -558,7 +561,9 @@ class SettingsWindow:
     def _preview_look(self, label):
         """Show the chosen look on screen for a few seconds, without saving it."""
         key = next((k for k, v in THEME_LABELS.items() if v == label), "hud")
-        self.h.call("preview_look", key)
+        side_var = self.vars.get("orb_side")
+        side = next((k for k, v in ORB_SIDE_LABELS.items() if side_var and v == side_var.get()), None)
+        self.h.call("preview_look", key, side)
 
     def _show_help(self, key):
         self._dialog("What does this mean?", HELP_TEXTS[key])
@@ -696,6 +701,10 @@ class SettingsWindow:
         row = self._row(s)
         self.ctk.CTkButton(row, text="Preview", width=90, command=lambda: self._preview_look(look.get()),
                            state="normal" if self.h.get("preview_look") else "disabled").pack(side="right", pady=(0, 4))
+        self._menu(s, "orb_side", ORB_SIDE_LABELS, c.get("orb_side", "left"),
+                   "Side of the panel the orb sits on (every look)")
+        self._label(s, "Drag the panel's left or right edge in move mode to make it wider or narrower "
+                       "(tray menu > Move on-screen panel).", color="gray60")
         self._hw(s, "theme")
         self._menu(s, "settings_theme", SETTINGS_THEME_LABELS, c.get("settings_theme", "standard"),
                    "Look of this settings window (matches a pop-up look)")
@@ -1818,7 +1827,7 @@ class SettingsWindow:
     def collect_form(self) -> dict:
         labelled = {"personality": PERSONALITY_LABELS, "reply_mode": REPLY_LABELS,
                     "history_mode": HISTORY_LABELS, "startup_greeting": GREETING_LABELS,
-                    "theme": THEME_LABELS, "settings_theme": SETTINGS_THEME_LABELS, "auto_look": AUTO_LOOK_LABELS,
+                    "theme": THEME_LABELS, "orb_side": ORB_SIDE_LABELS, "settings_theme": SETTINGS_THEME_LABELS, "auto_look": AUTO_LOOK_LABELS,
                     "wake_model": getattr(self, "wake_choices", {})}
         form = {}
         for k, v in self.vars.items():

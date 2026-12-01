@@ -179,3 +179,14 @@ No graphics card needed. For step 4 you need a free GitHub account (github.com/s
 4. Type "This is a test of the feedback button, please close it" and click "Open on GitHub". Expected: your browser opens a new issue on the Jarvis page with the title, your words, the Jarvis and Windows version and the log lines filled in. Press "Create" (or Submit). Expected: the issue has the "feedback" label.
 5. Back in the window, untick "Include the last lines of the log" and click "Copy". Paste into Notepad. Expected: your words and the version line, with no log lines.
 6. Right-click the Jarvis tray icon. Expected: a "Send feedback..." item, which opens the same window.
+
+## 19. Pop-up: smooth spinning, width and orb side
+Added: 2026-12-01
+No graphics card needed.
+1. Open Settings > General, pick the Orbit look, click Save, and say "Hey Jarvis, tell me a long story about a dragon." Watch the rings while it goes from listening to thinking to speaking. Expected: the rings turn smoothly and speed up or slow down gently, with no jumps or stutter. Try the same with Arc Reactor.
+2. Right-click the tray icon and click "Move on-screen panel". Move the mouse over the panel's left or right edge. Expected: the mouse pointer turns into a left-right arrow.
+3. Drag the right edge to the right, then the left edge to the left. Expected: the panel gets wider smoothly, the text re-wraps to fill it, and the other edge stays where it was. It stops growing at a certain width, and stops shrinking at a certain width.
+4. Drag the middle of the panel. Expected: it moves (it doesn't resize). Double-click it to finish.
+5. Quit Jarvis (tray > Quit) and start it again. Say "Hey Jarvis, what time is it?" Expected: the panel is the width you left it, in the same spot.
+6. Switch to another look in Settings and Save. Expected: that look has its own normal width (each look remembers its own width).
+7. In Settings > General, set "Side of the panel the orb sits on" to Right and click "Preview". Expected: the orb is on the right and the text on the left. Save, then ask Jarvis something. Expected: same, in every look.

@@ -65,6 +65,8 @@ DEFAULTS = {
     "settings_theme": "standard",     # look of the settings window: standard or one per pop-up look
     "overlay_hide_s": 8,              # panel hides this long after a reply
     "overlay_pos": None,              # [x, y] once the user has moved it
+    "overlay_widths": {},             # {look: width} once the user has resized a look in move mode
+    "orb_side": "left",               # left | right: which side of the panel the orb sits on (every look)
     "start_with_windows": False,
     "startup_greeting": "simple",     # off | simple | brief
     "morning_brief": False,           # opt-in: say the Daily brief at morning_brief_time each day (pc/briefings.py)
