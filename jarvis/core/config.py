@@ -80,6 +80,10 @@ DEFAULTS = {
     "clickup_headsup": False,         # opt-in: say "Heads up" before my ClickUp tasks are due (names are data only)
     "clickup_headsup_minutes": 30,
     "spotify_client_id": "",          # empty = use the built-in Client ID
+    # ---- Jarvis Link: other Jarvis PCs on the home network (off by default; pairing in settings only) ----
+    "link_enabled": False,
+    "link_name": "",                  # how this PC appears to paired PCs ("" = Windows computer name)
+    "link_port": 47390,
     # ---- "clip that": OBS Replay Buffer via OBS's WebSocket server (password in keyring) ----
     "obs_port": 4455,
     "spoken_sentence_limit_placeholder": None,       # reply mode "both": speak this many sentences, rest on screen (0 = all)

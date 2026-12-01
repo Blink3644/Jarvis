@@ -1,0 +1,423 @@
+"""Jarvis Link v1 (presence + intercom): message checks, pairing, pinning, permissions and the voice tools.
+Everything runs offline: two Link objects talk over 127.0.0.1 in this process."""
+import json
+import time
+from types import SimpleNamespace
+
+import pytest
+
+from jarvis.core.link import discovery as disc
+from jarvis.core.link import identity, messages, pairing
+from jarvis.core.link.peers import Peer, PeerStore
+from jarvis.core.link.transport import Link, LinkError, Offline, split_address
+from jarvis.core.registry import Registry, Tool
+from tests.conftest import MemoryKeyring
+
+
+# ---------- messages ----------
+def test_message_round_trip_and_schema():
+    t, b = messages.parse(messages.make("intercom", text="dinner's ready"))
+    assert (t, b) == ("intercom", {"text": "dinner's ready"})
+    with pytest.raises(messages.BadMessage):
+        messages.make("intercom", text="x", extra="y")           # unknown field
+    with pytest.raises(messages.BadMessage):
+        messages.make("shutdown")                                # no such type, ever
+
+
+def _env(**over):
+    m = {"v": 1, "id": "a", "type": "ping", "sent": "now", "body": {}}
+    m.update(over)
+    return json.dumps(m)
+
+
+@pytest.mark.parametrize("raw", [
+    "not json", "[]", _env(type="run_command"), _env(body={"x": 1}), _env(extra=1), _env(body=[]),
+    _env(type="intercom", body={"text": 5}), _env(type="intercom", body={"text": "x" * 301}),
+    _env(type="pair_start", body={"device_id": "a", "name": "n", "spake": "s", "cert": "c", "port": 70000}),
+    _env(type="pair_start", body={"device_id": "a", "name": "n", "spake": "s", "cert": "c", "port": True}),
+    "x" * (messages.MAX_BYTES + 1), b"\xff\xfe",
+])
+def test_bad_messages_are_refused(raw):
+    with pytest.raises(messages.BadMessage):
+        messages.parse(raw)
+
+
+def test_other_version_is_reported():
+    with pytest.raises(messages.VersionMismatch) as e:
+        messages.parse(_env(v=2, newfield=1))
+    assert e.value.their_version == 2
+
+
+# ---------- pairing helpers ----------
+def test_codes_and_check_phrase():
+    assert pairing.clean_code("123 456") == "123456" == pairing.clean_code("123-456")
+    for bad in ("12345", "1234567", "abcdef", "١٢٣٤٥٦", ""):
+        assert pairing.clean_code(bad) == ""
+    assert len(pairing.new_code()) == 6
+    a, b = "aa" * 32, "bb" * 32
+    phrase = pairing.check_phrase(a, b)
+    assert phrase == pairing.check_phrase(b, a) and len(phrase.split()) == 4
+    assert phrase != pairing.check_phrase(a, "cc" * 32)
+
+
+def test_host_pairing_tries_and_expiry():
+    s = pairing.HostPairing()
+    for _ in range(3):
+        assert s.use_try()
+    assert not s.use_try()
+    s.attempt_failed()
+    assert s.state == "failed" and not s.active()
+    s2 = pairing.HostPairing()
+    s2.expires = time.monotonic() - 1
+    assert not s2.active() and s2.state == "expired"
+
+
+def test_spake_needs_the_same_code():
+    a, b = pairing.spake("123456"), pairing.spake("123456")
+    ma, mb = a.start(), b.start()
+    assert a.finish(mb) == b.finish(ma)
+    c, d = pairing.spake("123456"), pairing.spake("654321")
+    mc, md = c.start(), d.start()
+    assert c.finish(md) != d.finish(mc)
+
+
+# ---------- network rules ----------
+def test_private_addresses_only():
+    for ok in ("192.168.1.5", "10.0.0.2", "172.20.1.1", "169.254.3.3", "127.0.0.1", "fe80::1%12",
+               "fd00::5", "::ffff:192.168.1.5"):
+        assert disc.is_private_address(ok), ok
+    for bad in ("8.8.8.8", "172.32.0.1", "2001:4860::1", "::ffff:8.8.8.8", "garbage", ""):
+        assert not disc.is_private_address(bad), bad
+
+
+def test_network_profile_parsing():
+    out = "192.168.1.20|Private\n172.24.0.1|Public\n10.1.1.1|DomainAuthenticated\n8.8.8.8|Private\n\n"
+    private, public = disc.parse_profiles(out)
+    assert private == {"192.168.1.20", "10.1.1.1"} and public == {"172.24.0.1"}
+
+
+def test_split_address():
+    assert split_address("192.168.1.20") == ("192.168.1.20", 47390)
+    assert split_address(" laptop:5000 ") == ("laptop", 5000)
+    for bad in ("", "a b", "host:99999", "host:x"):
+        with pytest.raises(LinkError):
+            split_address(bad)
+
+
+# ---------- peers & identity ----------
+def _peer(dev="d1", name="Laptop"):
+    return Peer(dev, name, "fp", "pem", "192.168.1.2", 47390)
+
+
+def test_peer_store_round_trip(tmp_path):
+    s = PeerStore(tmp_path / "peers.json")
+    s.add(_peer())
+    s.set_permission("d1", "intercom", False)
+    s2 = PeerStore(tmp_path / "peers.json")
+    assert s2.get("d1").name == "Laptop" and not s2.get("d1").allows("intercom")
+    s2.add(_peer(name="Laptop 2"))                   # pairing again keeps the permission choice
+    assert not s2.get("d1").allows("intercom") and s2.get("d1").name == "Laptop 2"
+    with pytest.raises(ValueError):
+        s2.set_permission("d1", "shutdown", True)
+    assert s2.remove("d1") and PeerStore(tmp_path / "peers.json").all() == []
+
+
+def test_presence_off_blocks_everything():
+    p = _peer()
+    p.permissions["presence"] = False
+    assert not p.allows("intercom")
+
+
+def test_broken_peers_file_pairs_nothing(tmp_path):
+    (tmp_path / "peers.json").write_text("{nope")
+    assert PeerStore(tmp_path / "peers.json").all() == []
+
+
+def test_identity_key_is_encrypted_and_reused(tmp_path):
+    kr = MemoryKeyring()
+    me = identity.load_or_create(tmp_path, kr)
+    assert b"ENCRYPTED" in (tmp_path / "key.pem").read_bytes()
+    again = identity.load_or_create(tmp_path, kr)
+    assert again.device_id == me.device_id and again.fingerprint == me.fingerprint
+    sig = me.sign(b"hello")
+    assert identity.verify(me.cert_pem, sig, b"hello") and not identity.verify(me.cert_pem, sig, b"other")
+    new = identity.load_or_create(tmp_path, MemoryKeyring())       # password lost: new identity
+    assert new.fingerprint != me.fingerprint
+
+
+# ---------- two PCs on 127.0.0.1 ----------
+def _make(tmp_path, name, ips=lambda: ({"127.0.0.1"}, "")):
+    folder = tmp_path / name
+    folder.mkdir()
+    kr = MemoryKeyring()
+    lk = Link(store=PeerStore(folder / "peers.json"), private_ips=ips, use_discovery=False,
+              identity_loader=lambda: identity.load_or_create(folder, kr))
+    lk.apply({"link_enabled": True, "link_name": name, "link_port": 0})
+    for _ in range(100):
+        if lk.listening or lk.status != "Off.":
+            break
+        time.sleep(0.05)
+    return lk
+
+
+@pytest.fixture
+def pcs(tmp_path):
+    a, b = _make(tmp_path, "Gaming"), _make(tmp_path, "Laptop")
+    yield a, b
+    a.stop()
+    b.stop()
+
+
+def _pair(a, b):
+    code = a.begin_pairing()
+    name, phrase = b.pair_with(f"127.0.0.1:{a.port}", code)
+    return name, phrase
+
+
+def test_pairing_success_same_words_both_sides(pcs):
+    a, b = pcs
+    name, phrase = _pair(a, b)
+    st = a.pairing_status()
+    assert name == "Gaming" and st["state"] == "paired" and st["peer_name"] == "Laptop"
+    assert st["phrase"] == phrase
+    pa, pb = a.store.all()[0], b.store.all()[0]
+    assert pa.fingerprint == b.me.fingerprint and pb.fingerprint == a.me.fingerprint
+    assert "PRIVATE" not in json.dumps([vars(pa), vars(pb)])        # never a private key in peers.json
+    assert a.ping(pa.device_id) is True and b.ping(pb.device_id) is True
+    with pytest.raises(LinkError):                                   # the code is used up
+        b.pair_with(f"127.0.0.1:{a.port}", st["code"])
+
+
+def test_wrong_code_and_three_tries(pcs):
+    a, b = pcs
+    code = a.begin_pairing()
+    wrong = "000000" if code != "000000" else "111111"
+    for _ in range(3):
+        with pytest.raises(LinkError, match="didn't match"):
+            b.pair_with(f"127.0.0.1:{a.port}", wrong)
+    assert a.pairing_status()["state"] == "failed"
+    with pytest.raises(LinkError, match="isn't showing a pairing code"):
+        b.pair_with(f"127.0.0.1:{a.port}", code)                     # right code, but it's dead now
+    assert a.store.all() == [] and b.store.all() == []
+
+
+def test_no_code_shown_and_expired_code(pcs):
+    a, b = pcs
+    with pytest.raises(LinkError, match="isn't showing"):
+        b.pair_with(f"127.0.0.1:{a.port}", "123456")
+    code = a.begin_pairing()
+    a._pairing.expires = time.monotonic() - 1
+    with pytest.raises(LinkError, match="isn't showing"):
+        b.pair_with(f"127.0.0.1:{a.port}", code)
+
+
+def test_pin_mismatch_is_refused(pcs):
+    a, b = pcs
+    _pair(a, b)
+    peer = b.store.all()[0]
+    peer.fingerprint = "00" * 32                       # pretend a different machine answers
+    with pytest.raises(LinkError, match="isn't the PC you paired"):
+        b.send(peer.device_id, "intercom", {"text": "hi"})
+
+
+def test_unpaired_pc_is_refused_and_told(pcs):
+    a, b = pcs
+    _pair(a, b)
+    a.remove(a.store.all()[0].device_id)
+    bid = b.store.all()[0].device_id
+    with pytest.raises(LinkError, match="removed this link"):
+        b.send(bid, "intercom", {"text": "hi"})
+    assert b.peer_states()[0]["state"] == "removed this link"
+
+
+def _intercom_on(lk, said, muted=False):
+    reg = Registry()
+    reg.announce = said.append
+    reg.is_muted = lambda: muted
+    from jarvis.pc import link_tools
+    lk.on("intercom", "intercom", link_tools.make_intercom_handler(reg))
+
+
+def test_intercom_spoken_with_sender_name_and_cleaned(pcs):
+    a, b = pcs
+    said = []
+    _intercom_on(a, said)
+    _pair(a, b)
+    bid = b.store.all()[0].device_id
+    assert b.send(bid, "intercom", {"text": "dinner's\nready\x07 " + "!" * 200})[0] == "ok"
+    assert len(said) == 1 and said[0].startswith("Message from Laptop: dinner's ready ")
+    assert "\n" not in said[0] and "\x07" not in said[0] and len(said[0]) < 180
+
+
+def test_intercom_permission_off_and_muted(pcs):
+    a, b = pcs
+    said = []
+    _intercom_on(a, said, muted=True)
+    _pair(a, b)
+    bid = b.store.all()[0].device_id
+    with pytest.raises(LinkError, match="muted"):
+        b.send(bid, "intercom", {"text": "hi"})
+    a.store.set_permission(a.store.all()[0].device_id, "intercom", False)
+    with pytest.raises(LinkError, match="doesn't allow"):
+        b.send(bid, "intercom", {"text": "hi"})
+    a.store.set_permission(a.store.all()[0].device_id, "presence", False)
+    assert b.ping(bid) is None                         # "not sharing its status"
+    assert said == []
+
+
+def test_unknown_type_and_oversized_are_dropped(pcs):
+    a, b = pcs
+    _pair(a, b)
+    bid = b.store.all()[0].device_id
+    with pytest.raises(LinkError, match="couldn't do that"):
+        b.send(bid, "ok", {})                          # a real type, but nothing handles it as a request
+
+    async def big():
+        ws, _ = await b._open("127.0.0.1", a.port)
+        try:
+            await ws.recv()
+            await ws.send("x" * (messages.MAX_BYTES + 100))
+            await ws.recv()
+        except Exception as e:
+            return type(e).__name__
+        return "no error"
+    assert b._run(big()) in ("ConnectionClosedError", "ConnectionClosedOK")
+    assert b.ping(bid) is True                         # still works afterwards
+
+
+def test_rate_limit(pcs, monkeypatch):
+    a, b = pcs
+    _pair(a, b)
+    import jarvis.core.link.transport as tr
+    monkeypatch.setattr(tr, "RATE_PER_MIN", 2)
+    a._hits.clear()
+    bid = b.store.all()[0].device_id
+    b.ping(bid)
+    b.ping(bid)
+    with pytest.raises(LinkError, match="slow down"):
+        b.send(bid, "ping", {})
+
+
+def test_public_network_stays_closed(tmp_path):
+    lk = _make(tmp_path, "Cafe", ips=lambda: (set(), "This PC's network is set to Public, so the link is off."))
+    try:
+        assert not lk.listening and "Public" in lk.status
+        with pytest.raises(LinkError, match="Turn on"):
+            lk.begin_pairing()
+    finally:
+        lk.stop()
+
+
+def test_off_by_default(tmp_path):
+    from jarvis.core import config
+    assert config.DEFAULTS["link_enabled"] is False
+    lk = Link(store=PeerStore(tmp_path / "p.json"), use_discovery=False)
+    lk.apply(dict(config.DEFAULTS))
+    assert not lk.running and lk.status == "Off."
+
+
+def test_offline_peer(pcs):
+    a, b = pcs
+    _pair(a, b)
+    bid = b.store.all()[0].device_id
+    a.stop()
+    with pytest.raises(Offline):
+        b.send(bid, "intercom", {"text": "hi"})
+    assert b.ping(bid) is False
+
+
+# ---------- voice tools ----------
+@pytest.fixture
+def tools(monkeypatch):
+    from jarvis.pc import link_tools
+    peers = [_peer("d1", "Laptop"), _peer("d2", "Living room")]
+    sent = []
+    fake = SimpleNamespace(
+        running=True, listening=True, removed_by=set(),
+        store=SimpleNamespace(all=lambda: peers),
+        send=lambda dev, t, body: sent.append((dev, t, body)) or ("ok", {}),
+        ping=lambda dev: dev == "d1",
+        on=lambda *a: None)
+    monkeypatch.setattr(link_tools, "link", fake)
+    r = Registry()
+    link_tools.register(r, {})
+    return r, sent, link_tools, peers
+
+
+def test_find_peer(tools):
+    _, _, lt, peers = tools
+    assert lt.find_peer("the living room", peers).device_id == "d2"
+    assert lt.find_peer("laptop", peers).device_id == "d1"
+    assert lt.find_peer("toaster", peers) is None
+    assert lt.find_peer("", peers) is None and lt.find_peer("", peers[:1]).device_id == "d1"
+
+
+def test_send_intercom_tool(tools):
+    r, sent, _, _ = tools
+    r.begin_turn("tell the living room dinner's ready")
+    assert r.call("send_intercom", {"pc": "living room", "message": "dinner's ready"})["ok"]
+    assert sent == [("d2", "intercom", {"text": "dinner's ready"})]
+    assert "error" in r.call("send_intercom", {"pc": "toaster", "message": "hi"})
+
+
+def test_presence_tool_wraps_names_and_taints_the_turn(tools):
+    r, sent, _, _ = tools
+    r.begin_turn("is the laptop on? then tell it hi")
+    res = r.call("linked_pcs", {})
+    assert "<data>" in res["pcs"] and "Laptop: on" in res["pcs"] and "Living room: off" in res["pcs"]
+    res = r.call("send_intercom", {"pc": "laptop", "message": "hi"})
+    assert res["status"] == "needs_confirmation" and sent == []      # outside data in the turn: ask first
+
+
+def test_topic_picks_link_tools(tools):
+    r, _, lt, _ = tools
+    for text in ("is the laptop on", "tell the living room dinner's ready", "which PCs are around"):
+        assert lt.topic_match(text), text
+    assert not lt.topic_match("what's the weather")
+
+
+def test_link_tools_hidden_when_off(monkeypatch):
+    from jarvis.pc import link_tools
+    monkeypatch.setattr(link_tools, "link", SimpleNamespace(running=False, listening=False, on=lambda *a: None))
+    r = Registry()
+    link_tools.register(r, {})
+    assert not {"linked_pcs", "send_intercom"} & {d["name"] for d in r.declarations()}
+
+
+def test_no_voice_tool_touches_pairing_or_permissions():
+    import importlib
+    import pkgutil
+    import jarvis.pc as pc
+    r = Registry()
+    for m in pkgutil.iter_modules(pc.__path__):
+        mod = importlib.import_module(f"jarvis.pc.{m.name}")
+        if m.name == "basic_tools":
+            mod.register(r)
+        elif hasattr(mod, "register"):
+            mod.register(r, {})
+    for n, t in r.tools.items():
+        words = (n + " " + " ".join(t.parameters.get("properties", {}))).lower()
+        for banned in ("pair", "permission", "unpair", "link_enabled", "allow", "remote", "peer"):
+            assert banned not in words, (n, banned)
+
+
+def test_linked_page_builds_with_fake_widgets(monkeypatch, tmp_path):
+    """No Tk here: drive the Linked PCs page with stand-in widgets to catch mistakes in its logic."""
+    from unittest import mock
+    from jarvis.core.ui import linked_pcs_page as page
+    lk = Link(store=PeerStore(tmp_path / "p.json"), use_discovery=False)
+    lk.store.add(_peer())
+    monkeypatch.setattr(page, "link", lk)
+    said = []
+    sw = SimpleNamespace(ctk=mock.MagicMock(), cfg={"link_enabled": False}, win=mock.MagicMock(),
+                         _scroll=lambda tab: mock.MagicMock(), _label=lambda *a, **k: mock.MagicMock(),
+                         _check=lambda *a, **k: None, _entry=lambda *a, **k: None, _say=said.append,
+                         _later=lambda fn: fn(), _ask_yes=lambda *a: True)
+    p = page.LinkedPage(sw, mock.MagicMock())
+    p.refresh()
+    p._show_code()
+    assert said and "Turn on" in said[-1]                # link is off: plain message, no crash
+    p._set_perm("d1", "intercom", False)
+    assert not lk.store.get("d1").allows("intercom")
+    p._remove("d1", "Laptop")
+    assert lk.store.all() == []

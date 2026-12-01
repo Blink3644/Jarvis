@@ -419,12 +419,15 @@ class Link:
                 raise LinkError(f"Something answered as {peer.name}, but it isn't the PC you paired. If Jarvis was "
                                 f"reinstalled there, remove it in Settings > Linked PCs and pair again.")
             ht, hb = await self._recv(ws)
-            if ht != "hello" or hb["device_id"] != peer.device_id:
+            if ht == "error":                          # refused before saying hello (e.g. too many requests)
+                rt, rb = ht, hb
+            elif ht != "hello" or hb["device_id"] != peer.device_id:
                 raise LinkError(f"{peer.name} didn't answer properly.")
-            await ws.send(make("auth", device_id=self.me.device_id,
-                               sig=self.me.sign(auth_payload(hb["nonce"], peer.fingerprint, self.me.device_id))))
-            await ws.send(make(t, **body))
-            rt, rb = await self._recv(ws)
+            else:
+                await ws.send(make("auth", device_id=self.me.device_id,
+                                   sig=self.me.sign(auth_payload(hb["nonce"], peer.fingerprint, self.me.device_id))))
+                await ws.send(make(t, **body))
+                rt, rb = await self._recv(ws)
         except VersionMismatch:
             raise LinkError(f"{peer.name} has a different Jarvis version. Update Jarvis on both PCs.") from None
         except BadMessage as e:
@@ -469,6 +472,8 @@ class Link:
         try:
             server_fp, server_pem = ident.fingerprint(der), ident.der_to_pem(der)
             ht, hb = await self._recv(ws)
+            if ht == "error":
+                raise LinkError("That PC is busy. Wait a minute and try again.")
             if ht != "hello" or not _valid_id(hb["device_id"]):
                 raise LinkError("That doesn't look like a Jarvis PC.")
             if hb["device_id"] == self.me.device_id:

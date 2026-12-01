@@ -1,6 +1,6 @@
 # Jarvis Link: two Jarvis copies on one home network (design draft, 2026-12-01, not built)
 
-Status: **agreed design, not built yet.** Owner decisions (2026-11-30) are in "Decisions" below. Library facts marked *verify* must be re-checked against real docs before coding
+Status: **v1 (L1 presence + L2 intercom) built 2026-12-01, waiting for a two-PC test.** L3/L4 not built. Owner decisions (2026-11-30) are in "Decisions" below. Library facts marked *verify* must be re-checked against real docs before coding
 (CLAUDE.md rule 4).
 
 ## Decisions (owner, 2026-11-30)

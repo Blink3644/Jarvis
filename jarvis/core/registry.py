@@ -64,8 +64,10 @@ class Registry:
         # request; run_warm_ups() starts them in the background at startup.
         self.warm_ups: list[Callable[[], None]] = []
         # set by the front end: speak + show text later (timers); UI events (e.g. "pc_audio", {"on": True})
-        self.announce: Callable[[str], None] = lambda text: log.info("announce: %s", text)
+        self.announce: Callable[[str], None] = lambda text: log.info("announce (no front end yet)")
         self.ui_event: Callable[[str, dict], None] = lambda name, data: log.debug("ui event %s %s", name, data)
+        # set by the front end: True while the tray "Mute mic" is on (e.g. intercom from another PC is refused)
+        self.is_muted: Callable[[], bool] = lambda: False
         # set when the user interrupts (says "stop" / presses push-to-talk); long tools should check it
         self.cancel = threading.Event()
         self.last_user_text = ""

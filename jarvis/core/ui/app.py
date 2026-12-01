@@ -85,6 +85,19 @@ def test_key(cfg, key):
                            kind, "Something went wrong; details are in the log.")
 
 
+def _link():
+    from jarvis.core.link import link
+    return link
+
+
+def linked_pc_lines() -> list[str]:
+    """For the tray menu: 'Laptop: on' per paired PC (empty when the link is off)."""
+    lk = _link()
+    if not lk.running:
+        return []
+    return [f"{s['name']}: {s['state']}" for s in lk.peer_states()]
+
+
 class App:
     def __init__(self, cfg, brain, registry, start_voice):
         from .overlay import Overlay
@@ -94,7 +107,7 @@ class App:
         self.settings = None
         self.done = threading.Event()
         self.overlay = Overlay(cfg, on_moved=self._moved)
-        self.tray = Tray(self.open_settings, self._mute, self.quit)
+        self.tray = Tray(self.open_settings, self._mute, self.quit, linked_pcs=linked_pc_lines)
         self.ui = FrontEnd(self.overlay, self.tray)
         self._start_voice = start_voice
         self.update_info = None
@@ -160,6 +173,7 @@ class App:
         if self.va:
             self._step("voice", self.va.stop, timeout=2.5)
         self._step("brain", self.brain.close)
+        self._step("link", _link().stop, timeout=2.5)
         self._step("tray", self.tray.stop)
 
         def overlay():
@@ -325,6 +339,7 @@ class App:
                 app.cfg.update(cfg)          # brain, voice and tools share this dict
                 app.overlay.set_theme(cfg.get("theme", "hud"))
                 app._sync_autostart()
+                threading.Thread(target=_link().apply, args=(cfg,), name="link-apply", daemon=True).start()
                 if app.va and cfg.get("wake_model") != old_wake:
                     threading.Thread(target=app._swap_wake, daemon=True).start()
 

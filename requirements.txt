@@ -27,5 +27,9 @@ pywin32==312
 pystray==0.19.5
 customtkinter==6.0.0
 websockets==17.4
+# Jarvis Link (home network between Jarvis PCs; off by default)
+zeroconf==0.154.0
+spake2==0.9
+cryptography==50.0.2
 # optional integrations (Stage A5)
 google-auth-oauthlib==1.5.0
