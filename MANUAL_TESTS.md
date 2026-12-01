@@ -1,6 +1,6 @@
 # Tests to run on a real PC
 
-For version: 0.1.7
+For version: 0.1.8.5
 
 GitHub already runs the automated tests for every change. This list is only the things a computer can't
 check by itself: talking to Jarvis, listening to it, clicking around the settings, or using two PCs.
