@@ -169,3 +169,13 @@ Added: 2026-12-01
 5. In any theme other than standard, click the "?" at the bottom left, and click a "?" next to a setting. Expected: both windows use the same colours.
 6. Click through every page in two or three themes. Expected: everything is readable and nothing is cut off.
 7. Put it back to Jarvis (standard), Save, and open Settings again. Expected: the normal look is back.
+
+## 18. Send feedback button
+Added: 2026-12-01
+No graphics card needed. For step 4 you need a free GitHub account (github.com/signup).
+1. Open Settings and click "Send feedback" at the bottom left. Expected: a "Send feedback" window opens with a Type list, a text box, and the last lines of the log in a box below.
+2. Read the log box. Expected: no API keys, no email addresses and not your Windows user name (it shows [YOU] instead). Tell the owner if you see anything private.
+3. Click "Open on GitHub" with the text box empty. Expected: it says "Write a few words first." and nothing opens.
+4. Type "This is a test of the feedback button, please close it" and click "Open on GitHub". Expected: your browser opens a new issue on the Jarvis page with the title, your words, the Jarvis and Windows version and the log lines filled in. Press "Create" (or Submit). Expected: the issue has the "feedback" label.
+5. Back in the window, untick "Include the last lines of the log" and click "Copy". Paste into Notepad. Expected: your words and the version line, with no log lines.
+6. Right-click the Jarvis tray icon. Expected: a "Send feedback..." item, which opens the same window.

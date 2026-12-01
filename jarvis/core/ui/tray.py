@@ -46,7 +46,8 @@ def make_icon(state, size=64):
 
 class Tray:
     def __init__(self, on_open_settings, on_toggle_mute, on_quit, linked_pcs=None,
-                 on_move_panel=None, is_moving=None):
+                 on_move_panel=None, is_moving=None, on_feedback=None):
+        self.on_feedback = on_feedback        # () -> None: open the "Send feedback" window
         self.on_open_settings = on_open_settings
         self.on_move_panel = on_move_panel    # (on: bool) -> None: turn the panel's move mode on/off
         self.is_moving = is_moving or (lambda: False)
@@ -76,6 +77,8 @@ class Tray:
             pystray.MenuItem("Mute mic", self._toggle_mute, checked=lambda it: self.muted),
             pystray.MenuItem("Move on-screen panel", self._toggle_move, checked=lambda it: self._moving(),
                              visible=lambda it: self.on_move_panel is not None),
+            pystray.MenuItem("Send feedback...", lambda i, it: self.on_feedback(),
+                             visible=lambda it: self.on_feedback is not None),
             pystray.MenuItem("Linked PCs", pystray.Menu(self._linked_items), visible=lambda it: bool(self._linked())),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Quit", lambda i, it: self._quit()))

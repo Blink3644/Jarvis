@@ -670,6 +670,8 @@ class SettingsWindow:
         self.show_page(PAGES[0])
         ctk.CTkButton(bar, **style.ROUND_HELP, command=self.show_manual_tests).pack(side="left")
         ctk.CTkLabel(bar, text="Tests to run", text_color=style.MUTED).pack(side="left", padx=(6, 12))
+        ctk.CTkButton(bar, text="Send feedback", width=120, height=32, command=self.show_feedback,
+                      **style.SECONDARY).pack(side="left", padx=(0, 12))
         self.status = ctk.CTkLabel(bar, text="", anchor="w")
         self.status.pack(side="left", fill="x", expand=True)
         ctk.CTkButton(bar, text="Save", width=96, height=32, font=style.font(ctk, bold=True),
@@ -1712,6 +1714,15 @@ class SettingsWindow:
         except Exception:
             log.exception("could not show the test list")
             self._say("Couldn't open the test list. Open MANUAL_TESTS.md in the Jarvis folder instead.")
+
+    def show_feedback(self):
+        """The "Send feedback" button: a filled-in GitHub issue or text to copy (see feedback_window)."""
+        from . import feedback_window
+        try:
+            return feedback_window.open_window(self.ctk, self.win)
+        except Exception:
+            log.exception("could not open the feedback window")
+            self._say("Couldn't open the feedback window. Details are in the log.")
 
     def _open_logs(self):
         try:

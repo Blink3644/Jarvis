@@ -108,7 +108,8 @@ class App:
         self.done = threading.Event()
         self.overlay = Overlay(cfg, on_moved=self._moved, on_move_done=self._move_done)
         self.tray = Tray(self.open_settings, self._mute, self.quit, linked_pcs=linked_pc_lines,
-                         on_move_panel=self.move_panel, is_moving=lambda: self.panel_moving)
+                         on_move_panel=self.move_panel, is_moving=lambda: self.panel_moving,
+                         on_feedback=self.open_feedback)
         self.ui = FrontEnd(self.overlay, self.tray)
         self._start_voice = start_voice
         self.update_info = None
@@ -289,6 +290,18 @@ class App:
     # ---------- settings window ----------
     def open_settings(self):
         self.overlay.call(self._open_settings_on_tk)
+
+    def open_feedback(self):
+        self.overlay.call(self._open_feedback_on_tk)
+
+    def _open_feedback_on_tk(self):
+        import customtkinter as ctk
+        from .feedback_window import open_window
+        try:
+            open_window(ctk, self.overlay.root)
+        except Exception:
+            log.exception("could not open the feedback window")
+            self.ui.notice("Feedback window couldn't open. Details are in the log.")
 
     def _open_settings_on_tk(self):
         from .settings_window import SettingsWindow

@@ -45,6 +45,12 @@
 - Settings: "?" + "Tests to run" at the bottom left of the button bar, and Settings > About > "Show tests to run". Opens a read-only window that shows MANUAL_TESTS.md (plain Markdown: `#` title, `## N. Name` per test, `Added:` line, numbered steps with "Expected:"). The file ships in the friends' zip (not export-ignored) and the updater copies it.
 - Rule in CLAUDE.md (Team workflow 5): PRs add real-PC tests there, passed tests are removed, and every version bump updates its `For version:` line (the test fails until it matches `__version__`).
 
+## Send feedback (2026-12-01) — `jarvis/core/feedback.py`, `jarvis/core/ui/feedback_window.py`, `.github/ISSUE_TEMPLATE/feedback.yml`, `tests/test_feedback.py`
+- Button in the settings window's bottom bar and "Send feedback..." in the tray menu. Builds a link to GitHub's new-issue page with the feedback form filled in; the user presses Submit there. Jarvis holds no GitHub token and never posts by itself. "Copy" gives the same text for people without a GitHub account.
+- The form (`feedback.yml`) adds the "feedback" label for anyone. Query parameter names must match the form's field ids (`details`, `system`, `log`); a test checks this.
+- The repo is public, so feedback issues are public. `feedback.clean()` hides keys/tokens, emails and the Windows user name in the log tail and the user's text; the log is shown (editable) before sending. Links stay under ~7.5 KB (oldest log lines dropped first).
+- Claude picks up open issues labelled "feedback" in the daily polish run.
+
 ## Jarvis Link v1 (2026-12-01, waiting for a two-PC test) — `jarvis/core/link/`, `jarvis/pc/link_tools.py`, `jarvis/core/ui/linked_pcs_page.py`, `tests/test_link.py`
 - Design: `docs/jarvis-link-design.md`. Built: L1 presence (`linked_pcs` tool, tray "Linked PCs" submenu, settings page) and L2 intercom (`send_intercom`). Not built: L3 remote media/lock/sleep, L4 reminders. Never: shutdown/restart, syncing.
 - Off by default (`link_enabled`, `link_name`, `link_port` 47390). `__main__.start_link` + settings `apply` hook call `link.apply(cfg)`; App shutdown stops it.
