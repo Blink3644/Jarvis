@@ -1,0 +1,108 @@
+# Tests to run on a real PC
+
+For version: 0.1.7
+
+GitHub already runs the automated tests for every change. This list is only the things a computer can't
+check by itself: talking to Jarvis, listening to it, clicking around the settings, or using two PCs.
+Anyone can do these. You don't need to be a programmer.
+
+How to do a test:
+- Do the steps in order. Words in quotes are what you say out loud, for example "Hey Jarvis, what time is it?"
+- Each step says what should happen. If it does, the step passed.
+- If something goes wrong: open Settings, go to About, click "Open logs folder", open jarvis.log, and copy
+  the last 30 or so lines. Send them to the Jarvis owner with the test number and the step that failed.
+  Never send your API keys or passwords.
+- When a whole test passes, tell the owner. They take it off this list.
+
+In this app: open Settings and click the "?" button at the bottom left to see this list.
+
+## 1. Linked PCs: two Jarvis PCs at home
+Added: 2026-12-01 (Jarvis Link v1)
+You need: two Windows PCs with Jarvis, both on the same home Wi-Fi or network. Call them PC A and PC B.
+1. On both PCs: Settings > Linked PCs. Tick the box at the top to turn it on, give the PC a name you can say easily (for example "laptop"), and click Save. If Windows Firewall asks about Python, tick "Private networks" only, then click Allow. Expected: the status line says the link is on.
+2. On PC A: click "Pair a new PC (show a code)". Expected: a big 6-digit code appears.
+3. On PC B: PC A should appear under "Jarvis PCs found on your network". Type the code from PC A into the "6-digit code" box and click Pair next to PC A. (If PC A doesn't appear, type PC A's address in the address box and click "Pair by address" instead.) Expected: both PCs say they're paired and show the same 4 words.
+4. On PC B say: "Hey Jarvis, is <PC A's name> on?" Expected: Jarvis says it is on.
+5. On PC B say: "Hey Jarvis, tell <PC A's name> dinner's ready." Expected: PC A says and shows "Message from <PC B's name>: dinner's ready."
+6. On PC A, under Paired PCs, untick "Intercom" for PC B. Repeat step 5. Expected: PC B says PC A doesn't allow that. Tick it again afterwards.
+7. On PC A, right-click the tray icon and click Mute mic. Repeat step 5. Expected: PC B says PC A has its microphone muted. Unmute PC A afterwards.
+8. Right-click the tray icon on each PC. Expected: a "Linked PCs" menu lists the other PC.
+9. On PC A, click Remove next to PC B. Then on PC B say: "Hey Jarvis, is <PC A's name> on?" Expected: PC B says PC A removed the link.
+
+## 2. ClickUp heads-up before a task is due
+Added: 2026-12-01
+You need: a ClickUp account already connected in Settings > Integrations (see test 5 if it isn't).
+1. Settings > Integrations > ClickUp: tick "Heads-up: Jarvis says when one of your tasks is almost due", set "Minutes before the task is due" to 30, click Save.
+2. In ClickUp, make a task assigned to you, due today, with a due TIME about 20 minutes from now.
+3. Wait up to 5 minutes. Expected: Jarvis says "Heads up: ClickUp task <name> is due in <N> minutes." It says it only once.
+4. Make another task due today with NO time (date only). Expected: no heads-up for that one.
+
+## 3. Calendar heads-up, morning brief and reminders
+Added: 2026-11-19
+You need: for step 1 only, Google Calendar connected in Settings > Integrations (see test 5).
+1. Settings > Integrations > Google Calendar: tick "Heads-up: Jarvis says when an event is about to start", set the minutes to 10, click Save. Make a Google Calendar event that starts in about 15 minutes. Expected: within 5 minutes of it being 10 minutes away, Jarvis says the event is about to start, once.
+2. Settings > General: tick "Morning brief", set the time to 2 minutes from now (for example 14:05), click Save. Expected: at that time Jarvis says the greeting and the weather (and calendar/ClickUp items if set up).
+3. Say: "Hey Jarvis, remind me to stretch in 2 minutes." Expected: after 2 minutes Jarvis says the reminder.
+4. Say: "Hey Jarvis, remind me to check the oven in 5 minutes." Quit Jarvis from the tray, wait 6 minutes, start it again. Expected: Jarvis says "While I was off..." and the reminder.
+
+## 4. Gemini Live voice mode (experimental)
+Added: 2026-11-17
+You need: a Google Gemini key. A free key may have no Live quota at all; then step 3's message is the expected result.
+1. Settings > Voice: tick "Live voice mode", click Save.
+2. Say: "Hey Jarvis", then talk normally: "What's the weather like today?" Expected: a natural spoken answer, faster than normal.
+3. If instead Jarvis says Live mode is out of quota, that is fine: check that it still answers your question the normal way.
+4. Ask a follow-up straight away without "Hey Jarvis". Expected: it answers.
+5. Say: "Set a timer for one minute." Expected: the timer is set and goes off after a minute.
+6. While it is talking, talk over it. Expected: it stops and listens.
+7. Stay quiet for 20 seconds. Expected: the Live conversation ends and "Hey Jarvis" is needed again.
+8. Untick "Live voice mode" and click Save afterwards.
+
+## 5. Google Calendar and ClickUp basics
+Added: 2026-11-17
+You need: a Google account and/or a ClickUp account. Skip the part you don't use.
+1. Before setting anything up, say: "Hey Jarvis, what's on my calendar today?" Expected: Jarvis says it can't check your calendar, and nothing crashes.
+2. Calendar: Settings > Integrations > "Setup guide" and follow it (about 10 minutes). Expected: the status says "Connected." Click Save.
+3. Say: "Hey Jarvis, what's on my calendar today?" Expected: it reads today's events, or says the day is clear.
+4. Say: "Hey Jarvis, add dentist to my calendar tomorrow at 3pm." Expected: it reads back the day and time and asks you to confirm. Say "yes". The event appears in Google Calendar at 3 pm.
+5. Ask for another event and say "no". Expected: nothing is added.
+6. ClickUp: in ClickUp click your avatar (bottom left) > Settings > Apps > API Token > Generate > Copy. In Settings > Integrations paste it in the ClickUp box and click Connect. Expected: "Connected to the ... workspace". Pick a list, click Save.
+7. Say: "Hey Jarvis, what are my ClickUp tasks?" Expected: your open tasks, soonest due first.
+8. Say: "Hey Jarvis, add a ClickUp task to call the bank on Friday." Expected: it asks to confirm. Say "yes". The task appears in your chosen list, due Friday.
+9. Settings > General > Greeting at startup: "Daily brief", Save, quit Jarvis and start it again. Expected: greeting, weather, today's events and tasks due today.
+
+## 6. Learn about me
+Added: 2026-11-19
+1. Settings > Privacy & memory: tick "Learn about me", click Save.
+2. Say: "Hey Jarvis, my favourite food is lasagne." Then: "Hey Jarvis, that's all, thanks." Wait a minute.
+3. Settings > Privacy & memory > "What Jarvis knows". Expected: a fact about lasagne is listed. Edit it and click Save, then delete it. Expected: both changes stick after closing and reopening Settings.
+4. Start a game. Say: "Hey Jarvis, in this game I always play as a mage." End the conversation, wait a minute. Expected: the new fact shows that game's name in its game box.
+5. Say: "Hey Jarvis, what do you know about me?" Expected: it lists the facts. Say "forget everything you know about me" and say "yes" when asked. Expected: the list is empty.
+
+## 7. Copy to clipboard
+Added: 2026-11-17
+1. Say: "Hey Jarvis, what's the weather today?" then "Hey Jarvis, copy that." Paste (Ctrl+V) into Notepad. Expected: the weather answer is pasted.
+2. Say: "Hey Jarvis, copy the word banana to my clipboard." Paste into Notepad. Expected: "banana".
+
+## 8. Spotify starts fast
+Added: 2026-11-22
+You need: Spotify connected in Jarvis, and Spotify closed.
+1. Say: "Hey Jarvis, play some music on Spotify." Expected: Jarvis says "Opening Spotify, one moment." and music starts within about 10 seconds.
+
+## 9. Custom wake word
+Added: 2026-11-17
+You need: about an hour, and a Google account for the free online notebook.
+1. Settings > Voice: click "Train a custom wake word (advanced)..." and follow the steps in that window to train and import your own word.
+2. Pick it in the "Wake word" list and click Save. Expected: saying your word wakes Jarvis, and "Hey Jarvis" no longer does.
+3. Set the list back to "Hey Jarvis" and click Save afterwards.
+
+## 10. Everyday app checks
+Added: 2026-11-17
+1. Play a game in borderless or windowed mode with Jarvis running. Expected: no noticeable FPS drop, and you can click through the panel.
+2. Settings > General: tick "Start Jarvis when Windows starts", Save, restart the PC. Expected: Jarvis starts by itself. Untick it afterwards if you don't want that.
+
+## 11. Other AI providers (only if you have a key)
+Added: 2026-11-17
+You need: an OpenAI or Anthropic API key. Groq is already confirmed.
+1. Settings > AI providers: add the provider, paste the key, click "Test key". Expected: a list of models.
+2. Move it to the top with "Move up", click Save. Say: "Hey Jarvis, what's the capital of Japan?" Expected: a correct answer.
+3. Say: "Hey Jarvis, look at my screen, what do you see?" Expected: it describes the screen.

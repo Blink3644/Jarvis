@@ -13,6 +13,7 @@ You've been added as a developer on Jarvis. You don't need to know how to code: 
 ## Each time you work on something
 - Just tell Claude what you want ("fix the wake word triggering on music", "start Minecraft mode"). It makes a branch, does the work, runs the tests and opens a **pull request**.
 - Test it yourself when Claude gives you a checklist (things like speaking to Jarvis). Claude can't hear or talk.
+- **Helping test:** in Jarvis, open Settings and click the **?** at the bottom left ("Tests to run"). It lists what still needs trying on a real PC, step by step (the same list is in `MANUAL_TESTS.md`). Tell the owner which tests passed or failed.
 - The owner (or another developer) reviews and merges the pull request. You never change `main` directly.
 - Only the owner publishes new versions for friends, so nothing you do reaches anyone else's Jarvis until it's merged and released.
 
