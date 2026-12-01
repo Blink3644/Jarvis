@@ -27,7 +27,6 @@
 ## Manual test list (2026-12-01) — `MANUAL_TESTS.md`, `jarvis/core/ui/manual_tests.py`, `tests/test_manual_tests.py`
 - Settings: "?" + "Tests to run" at the bottom left of the button bar, and Settings > About > "Show tests to run". Opens a read-only window that shows MANUAL_TESTS.md (plain Markdown: `#` title, `## N. Name` per test, `Added:` line, numbered steps with "Expected:"). The file ships in the friends' zip (not export-ignored) and the updater copies it.
 - Rule in CLAUDE.md (Team workflow 5): PRs add real-PC tests there, passed tests are removed, and every version bump updates its `For version:` line (the test fails until it matches `__version__`).
-- Found while writing it: the on-screen panel can't be moved. `overlay.set_move_mode` exists but nothing calls it (no tray/settings item), so "movable, with position saved" from Stage A4 isn't reachable. Not fixed here.
 
 ## Jarvis Link v1 (2026-12-01, waiting for a two-PC test) — `jarvis/core/link/`, `jarvis/pc/link_tools.py`, `jarvis/core/ui/linked_pcs_page.py`, `tests/test_link.py`
 - Design: `docs/jarvis-link-design.md`. Built: L1 presence (`linked_pcs` tool, tray "Linked PCs" submenu, settings page) and L2 intercom (`send_intercom`). Not built: L3 remote media/lock/sleep, L4 reminders. Never: shutdown/restart, syncing.
@@ -187,7 +186,8 @@
   %APPDATA%/Jarvis/wakewords/. cfg wake_model = "hey_jarvis" or a file name there; wakewords.load() falls back to
   hey_jarvis if missing/broken; Save hot-swaps the model (app._swap_wake). Smoke-tested with a copy of the built-in ONNX;
   NOT verified: a real Colab-trained model.
-- NOT verified: real look on screen, dragging the panel, game FPS, autostart reboot.
+- Moving the panel (2026-12-01): tray "Move on-screen panel" (ticked while on) -> `App.move_panel` -> `overlay.set_move_mode`. In move mode the panel isn't click-through and shows `MOVE_HINT`; double-click or right-click it ends move mode (`on_move_done` unticks the tray item). The tray tick reads `App.panel_moving`, not the overlay, because the overlay applies jobs later on its own thread. Saved `overlay_pos` is clamped to the whole desktop (all monitors, `GetSystemMetrics` virtual screen) so an unplugged monitor can't lose the panel (`overlay.clamp_pos`).
+- NOT verified: real look on screen, dragging the panel on a real PC (MANUAL_TESTS 10), game FPS, autostart reboot.
 
 ## Voice fixes (2026-11-17, merged to main)
 - Log evidence: edge-tts `NoAudioReceived` -> pyttsx3 fallback; the NEXT reply was never spoken (pyttsx3
