@@ -20,7 +20,7 @@
   provider-neutral when non-Gemini providers are set up ("All my AI providers are out of requests..."); the
   system prompt now asks for answer-first replies, spoken-style numbers, no URLs read aloud and short action
   confirmations (`jarvis/core/personality.py`). New `spotify_volume` tool (Spotify Web API `/me/player/volume`,
-  Premium): "music/Spotify volume" goes to it, PC volume tools say so; topic `music_volume`. Still to polish: README/first run, overlay/tray, dead code.
+  Premium): "music/Spotify volume" goes to it, PC volume tools say so; topic `music_volume`. Still to polish: README/first run. Done 2026-12-01: tray "Move on-screen panel"; removed the unused overlay `split_summary`/`show_full` (long replies use `spoken_sentence_limit` in assistant.py) and the stray `spoken_sentence_limit_placeholder` config key.
 - Faster first reply (branch `faster-first-reply`, 2026-11-22): the slow first reply in the 2026-11-17 log was mostly `spotify_play` waiting up to 15 s for a closed Spotify to appear. Now it opens Spotify at the start (says "Opening Spotify, one moment." via `registry.announce`), searches while it starts and polls every 0.5 s. `registry.warm_ups` run once in background threads at startup (Gemini client, Spotify token). Every tool call logs `tool <name> took N.Ns` for future slowness checks. NOT verified on a real PC.
 - Spotify 403s (2026-11-22, on main): `forbidden_message` in `jarvis/pc/spotify.py` reads Spotify's error body and says "needs Premium" (reason PREMIUM_REQUIRED) or "isn't on the Jarvis Spotify app's user list" (Development Mode allowlist, max 5, developer dashboard > User Management); unknown 403s name both. Logs the reason. A friend with Premium was told "needs Premium" because they weren't on the list.
 

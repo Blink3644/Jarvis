@@ -6,22 +6,6 @@ import pytest
 from jarvis.core.ui import overlay, tray
 
 
-def test_short_reply_spoken_whole():
-    assert overlay.split_summary("It is half past nine.") == ("It is half past nine.",) * 2
-
-
-def test_long_reply_summarised():
-    text = "Photosynthesis turns light into sugar. " + "More detail here. " * 30
-    spoken, full = overlay.split_summary(text)
-    assert spoken.endswith("The details are on screen.")
-    assert len(spoken) < 300 and full == text.strip()
-
-
-def test_list_reply_summarised():
-    spoken, full = overlay.split_summary("Here are the steps:\n- one\n- two")
-    assert spoken.endswith("on screen.") and "- two" in full
-
-
 def test_autohide_clock():
     now = [100.0]
     h = overlay.AutoHide(8, clock=lambda: now[0])
@@ -76,7 +60,6 @@ def test_overlay_smoke_threaded():
         ov.set_speaking(False)
         ov.status("idle")
         ov.set_theme("minimal")
-        ov.show_full("long " * 50)
         ov.notice("hello")
     th = threading.Thread(target=work)
     th.start()

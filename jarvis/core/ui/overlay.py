@@ -7,18 +7,12 @@ nothing drawn, so it costs nothing in games.
 import logging
 import math
 import queue
-import re
 import threading
 import time
 
 log = logging.getLogger(__name__)
 
-LONG_CHARS = 300
-SUMMARY_TAIL = " The details are on screen."
-MAX_SHOWN = 1500
-_SENT = re.compile(r"(?<=[.!?])\s+")
-_LIST = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+", re.M)
-
+MAX_SHOWN = 1500                      # characters of a reply shown at once (the end of it)
 THEMES = {
     "hud": {"bg": "#04121c", "fg": "#bfefff", "dim": "#4f8ba3", "accent": "#35d8ff", "alpha": 0.9, "width": 400},
     "minimal": {"bg": "#202124", "fg": "#f1f3f4", "dim": "#9aa0a6", "accent": "#8ab4f8", "alpha": 0.96, "width": 360},
@@ -29,22 +23,6 @@ STATUS_TO_ORB = {"idle": "idle", "listen": "listening", "ptt": "listening", "fol
 MOVE_HINT = "Drag me where you want me. Double-click or right-click me when you're done."
 STATUS_LABEL = {"listen": "Listening...", "ptt": "Listening...", "followup": "Still listening...",
                 "busy": "Thinking...", "mic_lost": "Microphone missing"}
-
-
-def split_summary(text):
-    """(spoken, full). Long or list-like replies: speak 1-2 sentences, rest goes on screen."""
-    text = (text or "").strip()
-    if len(text) <= LONG_CHARS and not _LIST.search(text):
-        return text, text
-    sents = [s for s in _SENT.split(text.replace("\n", " ")) if s]
-    spoken = sents[0] if sents else text
-    if len(spoken) < 80 and len(sents) > 1:
-        spoken += " " + sents[1]
-    if len(spoken) > 220:
-        spoken = spoken[:220].rsplit(" ", 1)[0].rstrip(",;:") + "."
-    if spoken and spoken[-1] not in ".!?:":
-        spoken += "."
-    return spoken + SUMMARY_TAIL, text
 
 
 class AutoHide:
@@ -149,9 +127,6 @@ class Overlay:
     def notice(self, msg):
         self._put("notice", msg)
 
-    def show_full(self, text):
-        self._put("full", text)
-
     def set_speaking(self, on):
         self._put("speaking", bool(on))
 
@@ -251,11 +226,6 @@ class Overlay:
                 self.hider.touch(len(self.reply))
         elif kind == "notice":
             self.user_line, self.reply = "", job[1]
-            self._show()
-            self.hider.touch(len(job[1]))
-        elif kind == "full":
-            self.reply = job[1]
-            self.hider.hold = False
             self._show()
             self.hider.touch(len(job[1]))
         elif kind == "speaking":
