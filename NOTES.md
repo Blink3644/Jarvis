@@ -24,6 +24,18 @@
 - Faster first reply (branch `faster-first-reply`, 2026-11-22): the slow first reply in the 2026-11-17 log was mostly `spotify_play` waiting up to 15 s for a closed Spotify to appear. Now it opens Spotify at the start (says "Opening Spotify, one moment." via `registry.announce`), searches while it starts and polls every 0.5 s. `registry.warm_ups` run once in background threads at startup (Gemini client, Spotify token). Every tool call logs `tool <name> took N.Ns` for future slowness checks. NOT verified on a real PC.
 - Spotify 403s (2026-11-22, on main): `forbidden_message` in `jarvis/pc/spotify.py` reads Spotify's error body and says "needs Premium" (reason PREMIUM_REQUIRED) or "isn't on the Jarvis Spotify app's user list" (Development Mode allowlist, max 5, developer dashboard > User Management); unknown 403s name both. Logs the reason. A friend with Premium was told "needs Premium" because they weren't on the list.
 
+## Jarvis Link v1 (2026-12-01, waiting for a two-PC test) — `jarvis/core/link/`, `jarvis/pc/link_tools.py`, `jarvis/core/ui/linked_pcs_page.py`, `tests/test_link.py`
+- Design: `docs/jarvis-link-design.md`. Built: L1 presence (`linked_pcs` tool, tray "Linked PCs" submenu, settings page) and L2 intercom (`send_intercom`). Not built: L3 remote media/lock/sleep, L4 reminders. Never: shutdown/restart, syncing.
+- Off by default (`link_enabled`, `link_name`, `link_port` 47390). `__main__.start_link` + settings `apply` hook call `link.apply(cfg)`; App shutdown stops it.
+- Private networks only: `discovery.private_local_ips()` runs Get-NetConnectionProfile + Get-NetIPAddress (PowerShell, no window) and the server binds only to IPv4 addresses on Private/DomainAuthenticated networks; rechecked every 60 s (also pings paired PCs then). Remote addresses outside private ranges are refused.
+- Discovery: zeroconf `_jarvis._tcp.local.`, instance name = device id; props id/name/v only. "Pair by address" fallback.
+- Identity: `link/cert.pem` + encrypted `link/key.pem` (EC P-256), password in keyring `Jarvis/link_key_password`; lost password = new identity = pair again.
+- Pairing: SPAKE2 (`spake2` 0.9) with the 6-digit code + HMAC key confirmation over both cert fingerprints; 3 tries / 2 min / one success; 4-word check phrase (64-word list). Pairing/permissions/removal only in settings.
+- Transport: websockets 17 over TLS 1.3, one request per connection. Client pins the server cert fingerprint (CA checks off on purpose); server checks the client's ECDSA signature over its nonce + server fingerprint with the cert saved at pairing. Client uses `proxy=None` (websockets would otherwise follow HTTPS_PROXY). 16 KB max, fixed types in `messages.py`, 30 connections/min per IP.
+- Incoming intercom: cleaned with `core/safe_text.safe_line` (120 chars), "Message from <name>: ...", via `registry.announce`; refused while the tray mic is muted (`registry.is_muted`). Never reaches the AI or the log.
+- `linked_pcs` is brings_data (peer names come from the other PC), so a side-effect tool later in that turn needs a yes.
+- Checked here: 43 tests (two links on 127.0.0.1), zeroconf announce/browse on one Linux box. Not checked: two real Windows PCs, Windows Firewall prompt, the PowerShell network check, the settings page on screen (no Tk in the cloud box), tray submenu.
+
 ## Learn about me (2026-11-19) — `jarvis/pc/profile.py`, `Brain._maybe_learn`, `tests/test_pc_profile.py`
 - Opt-in `learn_about_me` (Settings > General, off by default). After a conversation ends (end_conversation,
   clear, shutdown) or every `LEARN_EVERY`=8 questions, one background request to `model_fallback` extracts lasting

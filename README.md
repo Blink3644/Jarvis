@@ -90,6 +90,7 @@ It closes Jarvis, swaps in the new files and starts Jarvis again. Your settings,
 | "Remember my locker code is 1234" | Saves a note on your PC. "What did I ask you to remember?" reads them back |
 | "What do you know about me?" | With **Learn about me** on (Settings → General), Jarvis picks up lasting facts from what you say (your games, people, likes) and uses them later. "Forget that my dog is called Max" removes one; say "off the record" to keep a sentence out |
 | "Clip that" | Saves the last stretch of gameplay with OBS. Settings → Integrations → OBS explains the setup |
+| "Is the laptop on?" / "Tell the living room dinner's ready" | Only if you link Jarvis PCs in your home (Settings → Linked PCs, off by default). The other PC says "Message from Gaming PC: dinner's ready." |
 | "Stop" | Stops Jarvis talking. Pressing Right Ctrl does the same |
 
 Jarvis always asks first before it closes apps, shuts down or restarts.
@@ -106,6 +107,8 @@ What you say to Jarvis is turned into text **on your PC**. The text of your ques
 - **Calendar or ClickUp items:** only if you set those up.
 - **Learn about me** (off by default): what you said is sent once more to the backup model to pick out lasting facts, and the facts that fit a question are sent with it. They're kept in `%APPDATA%\Jarvis\profile.json`.
 - **Spotify:** if you connect it, Jarvis uses your Spotify login to search and control playback. Spotify only lets Premium accounts that the Jarvis app owner has added (5 people max) use the built-in connection; anyone else can paste their own Client ID in settings.
+
+**Linked PCs** (off by default): if you pair Jarvis on two PCs in your home, they talk directly over your home network, encrypted. Only "is it on?" and short intercom messages cross the network; nothing goes to any AI service because of it, and nothing (notes, history, settings) is shared between the PCs. It only works on networks Windows calls **Private**.
 
 **Free tiers may use your data to improve the provider's products.** On Google's free tier, people at Google may read it. Don't share anything you wouldn't want seen.
 
@@ -136,6 +139,7 @@ Free AI keys allow only a certain number of questions per minute and per day.
 - **It wakes up by itself / doesn't wake up:** Settings → Voice → change the wake-word **sensitivity**.
 - **Screenshot questions show a black picture:** switch the game to **borderless** or **windowed** mode.
 - **Nothing happens when I start it:** look for the tray icon first (Jarvis only runs once). Then run `console_test.bat`, which shows a console with error messages.
+- **Linked PCs can't find each other:** on both PCs, Settings → Linked PCs must be ticked and saved, and the status line should say "On". If Windows Firewall asked about Python, it must be allowed on **Private** networks. If the status says the network is Public, set your home network to Private in Windows Settings → Network & internet. If a PC isn't in the "found" list, pair it by typing its address (shown in Windows Settings → Network & internet → Properties, "IPv4 address").
 - **Something else:** send the end of the log file to whoever gave you Jarvis. Open it by pasting `%APPDATA%\Jarvis\logs` into the File Explorer address bar, then open `jarvis.log`. Your key is never written to the log.
 
 **To uninstall:**

@@ -76,7 +76,7 @@ class ConsoleUI:
 
 PC_MODULES = ("apps", "media", "system", "weather", "timers", "notes", "routines",
               "games", "screen", "listen", "clipboard", "obs_clip", "google_calendar", "clickup", "spotify", "profile",
-              "briefings")
+              "briefings", "link_tools")
 
 
 
@@ -110,6 +110,15 @@ def load_modules(cfg):
             log.exception("pc module %s failed to load", name)
 
 
+def start_link(cfg):
+    """Jarvis Link (home network, off by default). If it can't start, Jarvis runs normally."""
+    try:
+        from jarvis.core.link import link
+        link.apply(cfg)
+    except Exception:
+        log.exception("Jarvis Link failed to start")
+
+
 def wire_front_end(ui, va):
     """Let tools talk to the user outside a normal reply (timer done, PC-audio banner)."""
     def announce(text):
@@ -122,6 +131,7 @@ def wire_front_end(ui, va):
             ui.notice("Listening to PC audio..." if data.get("on") else "Stopped listening to PC audio.")
     registry.announce = announce
     registry.ui_event = ui_event
+    registry.is_muted = lambda: bool(va and va.muted)
 
 
 def ask_key():
@@ -314,6 +324,7 @@ def main():
         return
     cfg = config.load()
     load_modules(cfg)
+    start_link(cfg)
     brain = Brain(cfg, registry)
     registry.warm_ups.append(brain.warm_up)
     registry.run_warm_ups()             # background: first request doesn't pay for setup

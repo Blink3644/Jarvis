@@ -300,9 +300,8 @@ def register(reg: Registry, cfg: dict) -> None:
 # ---------- heads-up before events (opt-in: cfg["calendar_headsup"]) ----------
 def safe_title(text, limit: int = 80) -> str:
     """Event titles are data: one plain line, no control characters, short. Only ever spoken."""
-    t = "".join(ch if ch.isprintable() else " " for ch in str(text or ""))
-    t = " ".join(t.split()).replace('"', "'")
-    return (t[:limit - 3] + "...") if len(t) > limit else (t or "an event")
+    from jarvis.core.safe_text import safe_line
+    return safe_line(text, limit, "an event")
 
 
 def upcoming(now: dt.datetime, hours: int = 2, http=None, token_fn=None) -> list[dict]:

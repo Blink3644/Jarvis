@@ -49,7 +49,7 @@ ALL_GAMES = "All games"   # "What Jarvis knows": a fact that is not tied to one 
 
 # Sidebar pages, in order. Each has its own builder method (see SettingsWindow._build).
 PAGES = ["General", "AI & usage", "AI providers", "Voice", "PC", "Privacy & memory", "Notes", "Routines",
-         "Integrations", "About", "Minecraft"]
+         "Integrations", "Linked PCs", "About", "Minecraft"]
 PLACEHOLDER_PAGES = {"Minecraft"}       # not built yet: shown last and greyed out
 
 # Plain-English help behind the small "?" buttons. Edit the wording here.
@@ -185,9 +185,16 @@ def build_cfg(base: dict, form: dict) -> tuple[dict, list[str]]:
             cfg["live_idle_seconds"] = v
     for k in ("wake_enabled", "ptt_enabled", "stop_word_enabled", "start_with_windows", "live_mode", "smart_tools",
               "keep_debug_clips", "stt_gpu", "learn_about_me", "morning_brief", "calendar_headsup",
-              "calendar_enabled", "clickup_enabled", "clickup_headsup"):
+              "calendar_enabled", "clickup_enabled", "clickup_headsup", "link_enabled"):
         if k in f:
             cfg[k] = bool(f[k])
+    if "link_name" in f:
+        from ..safe_text import safe_line
+        cfg["link_name"] = safe_line(f["link_name"], 40)
+    if "link_port" in f:
+        v = _num(f["link_port"], "Network port", 1024, 65535, int, errors)
+        if v is not None:
+            cfg["link_port"] = v
     if "morning_brief_time" in f:
         t = str(f["morning_brief_time"] or "").strip()
         hm = parse_clock(t)
@@ -477,6 +484,7 @@ class SettingsWindow:
         builders = {"General": self._general, "AI & usage": self._ai_usage, "AI providers": self._providers_tab,
                     "Voice": self._voice, "PC": self._pc, "Privacy & memory": self._privacy,
                     "Notes": self._notes, "Routines": self._routines, "Integrations": self._integrations,
+                    "Linked PCs": self._linked,
                     "About": self._about, "Minecraft": self._minecraft}
         self.pages, self.page_buttons = {}, {}
         for name in PAGES:
@@ -1344,6 +1352,10 @@ class SettingsWindow:
         sp.disconnect()
         self._sp_refresh()
         self._say("Spotify disconnected.")
+
+    def _linked(self, tab):
+        from .linked_pcs_page import LinkedPage
+        self.linked_page = LinkedPage(self, tab)
 
     def _minecraft(self, tab):
         ctk = self.ctk

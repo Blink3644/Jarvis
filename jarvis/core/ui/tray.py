@@ -45,8 +45,9 @@ def make_icon(state, size=64):
 
 
 class Tray:
-    def __init__(self, on_open_settings, on_toggle_mute, on_quit):
+    def __init__(self, on_open_settings, on_toggle_mute, on_quit, linked_pcs=None):
         self.on_open_settings = on_open_settings
+        self.linked_pcs = linked_pcs          # () -> ["Laptop: on", ...] (Jarvis Link), shown as a submenu
         self.on_toggle_mute = on_toggle_mute
         self.on_quit = on_quit
         self.muted = False
@@ -66,7 +67,20 @@ class Tray:
             pystray.MenuItem(f"Jarvis {__version__}", None, enabled=False),
             pystray.MenuItem("Open settings", lambda i, it: self.on_open_settings(), default=True),
             pystray.MenuItem("Mute mic", self._toggle_mute, checked=lambda it: self.muted),
+            pystray.MenuItem("Linked PCs", pystray.Menu(self._linked_items), visible=lambda it: bool(self._linked())),
             pystray.MenuItem("Quit", lambda i, it: self._quit()))
+
+    def _linked(self) -> list[str]:
+        try:
+            return list(self.linked_pcs() if self.linked_pcs else [])
+        except Exception:
+            log.exception("linked PCs list failed")
+            return []
+
+    def _linked_items(self):
+        import pystray
+        return [pystray.MenuItem(line, None, enabled=False) for line in self._linked()] or \
+            [pystray.MenuItem("None paired", None, enabled=False)]
 
     def _toggle_mute(self, icon=None, item=None):
         self.set_muted(not self.muted)
