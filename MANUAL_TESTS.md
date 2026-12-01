@@ -19,12 +19,12 @@ In this app: open Settings and click the "?" button at the bottom left to see th
 ## 1. Linked PCs: two Jarvis PCs at home
 Added: 2026-12-01 (Jarvis Link v1)
 You need: two Windows PCs with Jarvis, both on the same home Wi-Fi or network. Call them PC A and PC B.
-1. On both PCs: Settings > Linked PCs. Tick the box at the top to turn it on, give the PC a name you can say easily (for example "laptop"), and click Save. If Windows Firewall asks about Python, tick "Private networks" only, then click Allow. Expected: the status line says the link is on.
+1. On both PCs: Settings > Linked PCs. Switch on "Let other Jarvis PCs on my home network find this one" at the top, give the PC a name you can say easily (for example "laptop"), and click Save. If Windows Firewall asks about Python, tick "Private networks" only, then click Allow. Expected: the status line says the link is on.
 2. On PC A: click "Pair a new PC (show a code)". Expected: a big 6-digit code appears.
 3. On PC B: PC A should appear under "Jarvis PCs found on your network". Type the code from PC A into the "6-digit code" box and click Pair next to PC A. (If PC A doesn't appear, type PC A's address in the address box and click "Pair by address" instead.) Expected: both PCs say they're paired and show the same 4 words.
 4. On PC B say: "Hey Jarvis, is <PC A's name> on?" Expected: Jarvis says it is on.
 5. On PC B say: "Hey Jarvis, tell <PC A's name> dinner's ready." Expected: PC A says and shows "Message from <PC B's name>: dinner's ready."
-6. On PC A, under Paired PCs, untick "Intercom" for PC B. Repeat step 5. Expected: PC B says PC A doesn't allow that. Tick it again afterwards.
+6. On PC A, under Paired PCs, switch off "Intercom" for PC B. Repeat step 5. Expected: PC B says PC A doesn't allow that. Switch it back on afterwards.
 7. On PC A, right-click the tray icon and click Mute mic. Repeat step 5. Expected: PC B says PC A has its microphone muted. Unmute PC A afterwards.
 8. Right-click the tray icon on each PC. Expected: a "Linked PCs" menu lists the other PC.
 9. On PC A, click Remove next to PC B. Then on PC B say: "Hey Jarvis, is <PC A's name> on?" Expected: PC B says PC A removed the link.
@@ -32,7 +32,7 @@ You need: two Windows PCs with Jarvis, both on the same home Wi-Fi or network. C
 ## 2. ClickUp heads-up before a task is due
 Added: 2026-12-01
 You need: a ClickUp account already connected in Settings > Integrations (see test 5 if it isn't).
-1. Settings > Integrations > ClickUp: tick "Heads-up: Jarvis says when one of your tasks is almost due", set "Minutes before the task is due" to 30, click Save.
+1. Settings > Integrations > ClickUp: switch on "Heads-up: Jarvis says when one of your tasks is almost due", set "Minutes before the task is due" to 30, click Save.
 2. In ClickUp, make a task assigned to you, due today, with a due TIME about 20 minutes from now.
 3. Wait up to 5 minutes. Expected: Jarvis says "Heads up: ClickUp task <name> is due in <N> minutes." It says it only once.
 4. Make another task due today with NO time (date only). Expected: no heads-up for that one.
@@ -40,22 +40,22 @@ You need: a ClickUp account already connected in Settings > Integrations (see te
 ## 3. Calendar heads-up, morning brief and reminders
 Added: 2026-11-19
 You need: for step 1 only, Google Calendar connected in Settings > Integrations (see test 5).
-1. Settings > Integrations > Google Calendar: tick "Heads-up: Jarvis says when an event is about to start", set the minutes to 10, click Save. Make a Google Calendar event that starts in about 15 minutes. Expected: within 5 minutes of it being 10 minutes away, Jarvis says the event is about to start, once.
-2. Settings > General: tick "Morning brief", set the time to 2 minutes from now (for example 14:05), click Save. Expected: at that time Jarvis says the greeting and the weather (and calendar/ClickUp items if set up).
+1. Settings > Integrations > Google Calendar: switch on "Heads-up: Jarvis says when an event is about to start", set the minutes to 10, click Save. Make a Google Calendar event that starts in about 15 minutes. Expected: within 5 minutes of it being 10 minutes away, Jarvis says the event is about to start, once.
+2. Settings > General: switch on "Morning brief", set the time to 2 minutes from now (for example 14:05), click Save. Expected: at that time Jarvis says the greeting and the weather (and calendar/ClickUp items if set up).
 3. Say: "Hey Jarvis, remind me to stretch in 2 minutes." Expected: after 2 minutes Jarvis says the reminder.
 4. Say: "Hey Jarvis, remind me to check the oven in 5 minutes." Quit Jarvis from the tray, wait 6 minutes, start it again. Expected: Jarvis says "While I was off..." and the reminder.
 
 ## 4. Gemini Live voice mode (experimental)
 Added: 2026-11-17
 You need: a Google Gemini key. A free key may have no Live quota at all; then step 3's message is the expected result.
-1. Settings > Voice: tick "Live voice mode", click Save.
+1. Settings > Voice: switch on "Live voice mode", click Save.
 2. Say: "Hey Jarvis", then talk normally: "What's the weather like today?" Expected: a natural spoken answer, faster than normal.
 3. If instead Jarvis says Live mode is out of quota, that is fine: check that it still answers your question the normal way.
 4. Ask a follow-up straight away without "Hey Jarvis". Expected: it answers.
 5. Say: "Set a timer for one minute." Expected: the timer is set and goes off after a minute.
 6. While it is talking, talk over it. Expected: it stops and listens.
 7. Stay quiet for 20 seconds. Expected: the Live conversation ends and "Hey Jarvis" is needed again.
-8. Untick "Live voice mode" and click Save afterwards.
+8. Switch "Live voice mode" off and click Save afterwards.
 
 ## 5. Google Calendar and ClickUp basics
 Added: 2026-11-17
@@ -72,7 +72,7 @@ You need: a Google account and/or a ClickUp account. Skip the part you don't use
 
 ## 6. Learn about me
 Added: 2026-11-19
-1. Settings > Privacy & memory: tick "Learn about me", click Save.
+1. Settings > Privacy & memory: switch on "Learn about me", click Save.
 2. Say: "Hey Jarvis, my favourite food is lasagne." Then: "Hey Jarvis, that's all, thanks." Wait a minute.
 3. Settings > Privacy & memory > "What Jarvis knows". Expected: a fact about lasagne is listed. Edit it and click Save, then delete it. Expected: both changes stick after closing and reopening Settings.
 4. Start a game. Say: "Hey Jarvis, in this game I always play as a mage." End the conversation, wait a minute. Expected: the new fact shows that game's name in its game box.
@@ -131,3 +131,13 @@ Added: 2026-12-01
 4. Settings > About. Expected: a "What your PC needs" list.
 5. Type "graphics" in "Search settings". Expected: it finds the hardware lines and jumps to a page that has one.
 6. Check the lines fit in the window and aren't cut off.
+
+## 15. New look of the menus
+Added: 2026-12-01
+1. Open Settings. Expected: a JARVIS name at the top left, a search box that says "Search settings...", and the page you're on has a cyan bar next to it. Click through every page: each has a big title, a grey line under it, and its settings grouped in rounded boxes. Nothing overlaps or gets cut off, and you can scroll to the bottom of each page.
+2. Settings > General: click "Start Jarvis when Windows starts" (it's now an on/off switch). Click Cancel, open Settings again. Expected: the switch is back to how it was. Switch it on, click Save, open Settings again. Expected: it stays on. Put it back how you like it and Save.
+3. Settings > Voice: click the small "?" next to the sensitivity slider. Expected: a small dark window in the same style explains it; OK closes it.
+4. Settings > About > Check for updates. If an update shows, click Update. Expected: a "Yes / No" window in the same style asks first. Click No (nothing happens).
+5. Click the "?" at the bottom left. Expected: the test list opens, and each test's title sits in a shaded band.
+6. Right-click the Jarvis tray icon. Expected: thin lines under "Jarvis <version>" and above "Quit".
+7. Windows Settings > Personalization > Colors: switch between Light and Dark, then open Jarvis Settings again. Expected: it's readable in both.

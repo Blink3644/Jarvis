@@ -29,6 +29,12 @@
 - Audit result: only two options need a graphics card: "Use graphics card for speech" (DirectML: any DirectX 12 card, AMD/Intel/NVIDIA, ~2 GB VRAM, no CUDA) and the Ollama (local) provider (strong GPU, NVIDIA or Ollama-supported AMD Radeon). OBS clips use the GPU encoder if OBS is set to it. Everything else (faster-whisper on CPU int8, openWakeWord ONNX on CPU, overlay, screenshots, PC-audio loopback, cloud AI and Live mode) runs on any PC, and the notes say so.
 - The lines are grey and searchable ("graphics", "GPU", "DirectX" find them). The Jamaican voice option carries its own note in that feature's branch.
 
+## Look of the menus (2026-12-01) — `jarvis/core/ui/style.py`
+- One palette for every customtkinter window: `style.apply_theme(ctk)` (called in `SettingsWindow.__init__`) loads the built-in "blue" theme and swaps in the Jarvis colours (accent = a deeper HUD cyan, so white button text stays readable). Colours are (light, dark) pairs. Button kinds: default = main action (accent), `**style.SECONDARY` (outlined), `**style.DANGER_BUTTON` (red, delete only), `**style.ROUND_HELP` (the "?").
+- Settings pages: `_header` (title + `PAGE_INFO` line) is added by `_build`; group settings with `s = self._section(page, "Title")` and fill `s`. `_menu` / `_entry` / `_check` put the name on the left and the control on the right (`_field`); `_check` is an on/off switch now (still a BooleanVar). Hint lines: `_label(..., color="gray60")` (small, muted); warnings: `color="orange"`.
+- `_dialog` replaces Windows' message boxes (help "?", "Are you sure?", update confirm) so they match; `_ask_yes` uses it.
+- Screenshots are made on Linux with Xvfb (fonts differ a little from Windows). NOT verified on a real PC: MANUAL_TESTS 15.
+
 ## Manual test list (2026-12-01) — `MANUAL_TESTS.md`, `jarvis/core/ui/manual_tests.py`, `tests/test_manual_tests.py`
 - Settings: "?" + "Tests to run" at the bottom left of the button bar, and Settings > About > "Show tests to run". Opens a read-only window that shows MANUAL_TESTS.md (plain Markdown: `#` title, `## N. Name` per test, `Added:` line, numbered steps with "Expected:"). The file ships in the friends' zip (not export-ignored) and the updater copies it.
 - Rule in CLAUDE.md (Team workflow 5): PRs add real-PC tests there, passed tests are removed, and every version bump updates its `For version:` line (the test fails until it matches `__version__`).

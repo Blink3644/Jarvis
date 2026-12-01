@@ -410,7 +410,7 @@ def test_linked_page_builds_with_fake_widgets(monkeypatch, tmp_path):
     monkeypatch.setattr(page, "link", lk)
     said = []
     sw = SimpleNamespace(ctk=mock.MagicMock(), cfg={"link_enabled": False}, win=mock.MagicMock(),
-                         _scroll=lambda tab: mock.MagicMock(), _label=lambda *a, **k: mock.MagicMock(),
+                         _scroll=lambda tab: mock.MagicMock(), _section=lambda *a: mock.MagicMock(), _label=lambda *a, **k: mock.MagicMock(),
                          _check=lambda *a, **k: None, _entry=lambda *a, **k: None, _say=said.append,
                          _later=lambda fn: fn(), _ask_yes=lambda *a: True)
     p = page.LinkedPage(sw, mock.MagicMock())
