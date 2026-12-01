@@ -500,6 +500,9 @@ class SettingsWindow:
             builders[name](self.pages[name])
         self._building = None
         self.show_page(PAGES[0])
+        ctk.CTkButton(bar, text="?", width=26, height=24, corner_radius=12, fg_color="gray40",
+                      command=self.show_manual_tests).pack(side="left")
+        ctk.CTkLabel(bar, text="Tests to run", text_color="gray60").pack(side="left", padx=(4, 12))
         self.status = ctk.CTkLabel(bar, text="", anchor="w")
         self.status.pack(side="left", fill="x", expand=True)
         ctk.CTkButton(bar, text="Cancel", width=90, fg_color="gray40", command=self.close).pack(side="right", padx=4)
@@ -1374,6 +1377,11 @@ class SettingsWindow:
         self.log_dir = str(paths.data_dir() / "logs")
         self._label(tab, f"Log files: {self.log_dir}")
         self.ctk.CTkButton(tab, text="Open logs folder", command=self._open_logs).pack(anchor="w", padx=8, pady=6)
+        self._label(tab, "Tests that still need a real PC", bold=True)
+        self._label(tab, "Things the automated tests can't check (talking to Jarvis, two PCs, and so on), "
+                         "with step-by-step instructions anyone can follow. Same as the \"?\" at the bottom left.")
+        self.ctk.CTkButton(tab, text="Show tests to run", width=150,
+                           command=self.show_manual_tests).pack(anchor="w", padx=8, pady=6)
         self._label(tab, "Updates", bold=True)
         self.upd_label = self._label(tab, "New versions come from the Jarvis page on GitHub. "
                                           "Nothing is installed until you click Update.")
@@ -1468,6 +1476,15 @@ class SettingsWindow:
     # ---- actions
     def _say(self, text):
         self.status.configure(text=text)
+
+    def show_manual_tests(self):
+        """The "?" button: the list of tests to run on a real PC (MANUAL_TESTS.md)."""
+        from . import manual_tests
+        try:
+            return manual_tests.open_window(self.ctk, self.win)
+        except Exception:
+            log.exception("could not show the test list")
+            self._say("Couldn't open the test list. Open MANUAL_TESTS.md in the Jarvis folder instead.")
 
     def _open_logs(self):
         try:
