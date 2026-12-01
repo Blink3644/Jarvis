@@ -26,6 +26,7 @@ import threading
 from .. import config, paths, providers, secrets
 from . import style
 from jarvis.pc.timers import parse_clock
+from .looks import LABELS as LOOK_LABELS
 
 log = logging.getLogger(__name__)
 
@@ -43,7 +44,7 @@ HISTORY_LABELS = {"session": "Session only (forget when Jarvis closes)",
                   "log": "Save a readable log (Jarvis doesn't reuse it)",
                   "remember": "Remember recent conversations (sends more data to your AI services)"}
 GREETING_LABELS = {"off": "Off", "simple": "Simple greeting", "brief": "Daily brief"}
-THEME_LABELS = {"hud": "HUD (glowing orb)", "minimal": "Minimal"}
+THEME_LABELS = dict(LOOK_LABELS)   # hud (Arc Reactor) | glass | tactical | waveform | orbit | neon | minimal
 VOICES = ["en-GB-RyanNeural", "en-GB-ThomasNeural", "en-GB-SoniaNeural", "en-US-GuyNeural",
           "en-US-AriaNeural", "en-US-ChristopherNeural", "jamaican"]
 DEFAULT_DEVICE = "(Windows default)"
@@ -127,7 +128,8 @@ HARDWARE_NOTES = {
     "providers": "Hardware: online providers run on the company's own computers, so any PC works. The "
                  "exceptions are Ollama (local), and an \"Other\" address on your own PC: those run the AI on "
                  "this PC and need a strong graphics card.",
-    "theme": "Hardware: both looks run on any PC. The glowing orb uses a little processor time, no graphics card.",
+    "theme": "Hardware: every look runs on any PC, no graphics card needed. The moving parts use a little "
+             "processor time, and only while Jarvis listens, thinks or speaks.",
     "auto_look": "Hardware: any PC. Games in exclusive fullscreen give a black picture; use borderless or windowed.",
     "listen": "Hardware: any speakers or headphones. Jarvis records what Windows plays, no Stereo Mix or extra "
               "cable needed.",
@@ -542,6 +544,11 @@ class SettingsWindow:
         self._index(HARDWARE_NOTES[key], lab)
         return lab
 
+    def _preview_look(self, label):
+        """Show the chosen look on screen for a few seconds, without saving it."""
+        key = next((k for k, v in THEME_LABELS.items() if v == label), "hud")
+        self.h.call("preview_look", key)
+
     def _show_help(self, key):
         self._dialog("What does this mean?", HELP_TEXTS[key])
 
@@ -671,7 +678,10 @@ class SettingsWindow:
         self._menu(s, "personality", PERSONALITY_LABELS, c["personality"], "Personality")
         self._menu(s, "reply_mode", REPLY_LABELS, c["reply_mode"], "How Jarvis replies")
         s = self._section(p, "Look")
-        self._menu(s, "theme", THEME_LABELS, c["theme"], "Look of the on-screen panel")
+        look = self._menu(s, "theme", THEME_LABELS, c["theme"], "Look of the on-screen panel")
+        row = self._row(s)
+        self.ctk.CTkButton(row, text="Preview", width=90, command=lambda: self._preview_look(look.get()),
+                           state="normal" if self.h.get("preview_look") else "disabled").pack(side="right", pady=(0, 4))
         self._hw(s, "theme")
         s = self._section(p, "Startup")
         self._menu(s, "startup_greeting", GREETING_LABELS, c["startup_greeting"], "Greeting at startup")
