@@ -9,6 +9,7 @@ The model only knows lowercase a-z, space, ' and - in the phonetic spelling of i
 so `to_mms_text` turns a reply into that: numbers to words, common English words respelled, the rest
 dropped. Replies from the "jamaican" personality are already mostly in that spelling.
 """
+import itertools
 import logging
 import re
 import threading
@@ -36,7 +37,7 @@ BLANK = 0
 
 _ONES = ["zero", "wan", "tuu", "chrii", "fuor", "faiv", "siks", "sevn", "iet", "nain", "ten", "ilevn",
          "twelv", "tortiin", "fortiin", "fiftiin", "sikstiin", "sevntiin", "ietiin", "naintiin"]
-_TENS = ["", "", "twenti", "torti", "forti", "fifti", "siksti", "sevnti", "ieti", "nainti"]
+_TENS = ["", "", "twenti", "torti", "fuorti", "fifti", "siksti", "sevnti", "ieti", "nainti"]
 
 # Common English words the model would garble, in its spelling. Owner's picks (NOTES.md): keep "help"
 # (not "elp") and "somting" (not "sopm"), "aks", "kwik".
@@ -47,19 +48,44 @@ RESPELL = {
     "is": "a", "are": "a", "am": "a", "it's": "a", "it": "it", "to": "tu", "for": "fi",
     "and": "an", "of": "a", "what": "wa", "what's": "wa", "think": "tink", "thing": "ting",
     "things": "ting dem", "something": "somting", "nothing": "notn", "anything": "enitin",
-    "everything": "evriting", "time": "taim", "timer": "taima", "timers": "taima dem",
-    "minute": "minit", "minutes": "minit", "second": "sekan", "seconds": "sekan", "hour": "owa",
+    "everything": "evriting", "time": "taim", "timer": "taim-a", "timers": "taim-a dem",
+    "minute": "minit", "minutes": "minits", "second": "sekan", "seconds": "sekan", "hour": "owa",
     "hours": "owa", "today": "tudeh", "tomorrow": "tumaro", "tonight": "tunait", "weather": "wedda",
-    "check": "chek", "set": "set", "open": "opn", "close": "kluoz", "app": "aap", "apps": "aap dem",
+    "check": "chek", "set": "set", "open": "opn", "close": "kluoz", "app": "ap-li-kie-shan",
+    "apps": "ap-li-kie-shan dem",
     "ask": "aks", "quick": "kwik", "quickly": "kwik", "boss": "bas", "sir": "sa", "right": "rait",
-    "now": "nou", "know": "nuo", "going": "gwaan", "want": "waan", "can": "kan", "can't": "kyaan",
+    "now": "nau", "know": "nuo", "going": "gwaan", "want": "waan", "can": "kan", "can't": "kyaan",
     "don't": "duon", "not": "nat", "good": "gud", "morning": "maanin", "evening": "iivnin",
-    "afternoon": "aftanuun", "night": "nait", "done": "don", "ready": "redi", "volume": "volyum",
+    "afternoon": "aftanuun", "night": "nait", "done": "don", "ready": "reddi", "volume": "volyum",
     "music": "myuuzik", "song": "song", "game": "giem", "games": "giem dem", "computer": "kompyuuta",
     "screen": "skriin", "percent": "pasent", "degrees": "digriiz", "degree": "digrii",
     "hello": "wa gwaan", "hi": "wa gwaan", "yes": "ye", "okay": "okie", "ok": "okie",
     "please": "pliiz", "thanks": "tanks", "thank": "tank", "three": "chrii", "great": "griet",
+    # Tuned by ear on 2026-12-01 (NOTES.md "Jamaican voice research"). The AI also writes its own Patois
+    # spellings, so the ones the model garbled ("taima", "aap", "nou", "redi") are mapped to the picks too.
+    "taima": "taim-a", "taimer": "taim-a", "aap": "ap-li-kie-shan", "application": "ap-li-kie-shan",
+    "applications": "ap-li-kie-shan dem", "aplikieshan": "ap-li-kie-shan", "nou": "nau",
+    "redi": "reddi", "forty": "fuorti", "forti": "fuorti", "alarm": "alaam", "alarms": "alaam dem",
+    "settings": "setinz peij", "setinz": "setinz peij", "update": "ap-deit", "updates": "ap-deit dem",
+    "opdiet": "ap-deit",
+    # A tuple means "take turns": each use gets the next spelling (the owner liked all of these).
+    "screenshot": ("skriin-shot", "skriin pikcha"), "skriinshat": ("skriin-shot", "skriin pikcha"),
+    "screenshots": ("skriin-shot dem", "skriin pikcha dem"),
+    "remember": ("memba", "rimemba", "ri-mem-ba"), "rimemba": ("memba", "rimemba", "ri-mem-ba"),
 }
+_TURNS: dict = {}                     # word -> itertools.cycle over its spellings
+
+
+def _respell(w: str) -> str:
+    """A word in the model's spelling. "timer's" is looked up as "timer" (Patois drops the "is")."""
+    if w not in RESPELL and w.endswith("'s") and w[:-2] in RESPELL:
+        w = w[:-2]
+    v = RESPELL.get(w, w)
+    if isinstance(v, tuple):
+        if w not in _TURNS:
+            _TURNS[w] = itertools.cycle(v)
+        v = next(_TURNS[w])
+    return v
 
 
 def _number_words(n: int) -> str:
@@ -86,7 +112,7 @@ def to_mms_text(text: str) -> str:
         w = w.strip("'-")
         if not w:
             continue
-        w = RESPELL.get(w, w)
+        w = _respell(w)
         words.append(w.replace("q", "k").replace("x", "ks"))
     return " ".join(words)
 
