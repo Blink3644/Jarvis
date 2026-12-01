@@ -193,6 +193,7 @@ class HoloGlass(Look):
     R, G = 18, 8                      # corner radius, room for the outer glow
     TOP, BOTTOM, SHEEN = "#17506b", "#06151f", "#4fb0d0"
     CX, CY, OR = 48, 50, 16
+    GLOW = 9
 
     def draw(self, c, ctx):
         w, col, R, G = self.width, self.color(ctx), self.R, self.G
@@ -233,8 +234,8 @@ class HoloGlass(Look):
         for it in reversed(back):
             c.tag_lower(it)
         cx, cy, r = self.CX, self.CY, self.OR
-        self.items = {"halo": [c.create_oval(0, 0, 0, 0, fill=mix(col, self.TOP, t), outline="")
-                               for t in (0.85, 0.7, 0.5)]}
+        self.items = {"halo": [c.create_oval(0, 0, 0, 0, fill=mix(col, self.TOP, 0.94 - 0.07 * k), outline="")
+                               for k in range(self.GLOW)]}     # many close, faint steps: a soft glow, no edge
         c.create_oval(cx - r, cy - r, cx + r, cy + r, fill=mix(col, "#ffffff", 0.5), outline="")
         c.create_oval(cx - r + 3, cy - r + 3, cx + r - 3, cy + r - 3, fill=mix(col, "#ffffff", 0.7), outline="")
         c.create_oval(cx - r + 5, cy - r + 4, cx - 2, cy - 3, fill="#f2fdff", outline="")   # bubble shine
@@ -249,7 +250,7 @@ class HoloGlass(Look):
         cx, cy, r, st = self.CX, self.CY, self.OR, ctx["state"]
         pulse = level * 5 if st == "speaking" else (1.5 + 1.5 * math.sin(phase * 4)) if st != "idle" else 1
         for k, it in enumerate(self.items["halo"]):     # widest (faintest) first, so brighter rings sit on top
-            g = r + 10 - k * 3.5 + pulse
+            g = r + 1 + (self.GLOW - k) * 1.3 + pulse * (self.GLOW - k) / self.GLOW
             c.coords(it, cx - g, cy - g, cx + g, cy + g)
         y = self._h - self.G - 18
         for i, it in enumerate(self.items["bars"]):
@@ -316,58 +317,71 @@ class Tactical(Look):
 
 
 class Waveform(Look):
-    key, width, alpha = "waveform", 420, 0.93
+    """A live voice waveform across the top: rounded bars that glow, tallest in the middle."""
+    key, width, alpha = "waveform", 420, 0.94
     bg, dim = "#08161f", "#7aa6b8"
-    N, BAND = 48, 46
+    BANDC = "#0b2230"
+    N, BAND = 46, 54
 
     def __init__(self):
         super().__init__()
-        self.history = [0.0] * self.N
+        self.smooth = 0.0
 
     def draw(self, c, ctx):
         w, col, B = self.width, self.color(ctx), self.BAND
-        head = "JARVIS  ·  " + ctx["word"] if ctx["word"] else "JARVIS"
-        c.create_text(16, B + 10, text=head, anchor="nw", fill=col, font=self.head_font)
-        bottom = self.text_column(c, 16, B + 30, w - 32, ctx)
-        h = max(bottom + 14, B + 52)
+        head = "JARVIS  \u00b7  " + ctx["word"] if ctx["word"] else "JARVIS"
+        c.create_text(16, B + 12, text=head, anchor="nw", fill=col, font=self.head_font)
+        bottom = self.text_column(c, 16, B + 32, w - 32, ctx)
+        h = max(bottom + 14, B + 56)
         back = [rrect(c, 0, 0, w - 1, h - 1, 14, fill=self.bg, outline=self.accent if ctx["move"] else "#1d4558",
-                      width=2 if ctx["move"] else 1),
-                rrect(c, 1, 1, w - 2, B + 14, 13, fill="#0c2330", outline=""),
-                c.create_rectangle(1, B, w - 2, B + 15, fill=self.bg, outline="")]
+                      width=2 if ctx["move"] else 1)]
+        for y in range(1, B, 2):                     # band: lighter in the middle, like a lit screen
+            t = abs(y - B / 2) / (B / 2)
+            inset = 14 - math.sqrt(max(14 * 14 - (14 - y) ** 2, 0)) if y < 14 else 1
+            back.append(c.create_line(inset, y, w - inset, y, fill=mix("#0f2d3d", self.BANDC, t), width=2))
+        back.append(c.create_line(1, B, w - 2, B, fill="#163a4c"))
+        back.append(c.create_line(16, B / 2, w - 16, B / 2, fill="#123142"))     # faint centre line
         for it in reversed(back):
             c.tag_lower(it)
         bw = (w - 32) / self.N
-        self.items = {"bars": [c.create_line(0, 0, 0, 0, width=max(2, int(bw * 0.55)), capstyle="round",
-                                             fill=self._bar_col(ctx, i)) for i in range(self.N)]}
+        thick = max(2, int(bw * 0.5))
+        self.items = {"glow": [], "bars": []}
+        for i in range(self.N):
+            bc = self._bar_col(ctx, i)
+            self.items["glow"].append(c.create_line(0, 0, 0, 0, width=thick + 3, capstyle="round",
+                                                    fill=mix(bc, self.BANDC, 0.84)))
+        for i in range(self.N):
+            self.items["bars"].append(c.create_line(0, 0, 0, 0, width=thick, capstyle="round",
+                                                    fill=self._bar_col(ctx, i)))
         self._bw = bw
         self.frame(c, ctx, 0.0, 0.0)
         return w, h
 
     def _bar_col(self, ctx, i):
-        if ctx["state"] == "speaking" or ctx["state"] == "idle":
-            return mix(self.accent, "#3cebaa", i / self.N)
+        if ctx["state"] in ("speaking", "idle"):
+            return mix(self.accent, "#3cebaa", i / (self.N - 1))
         return self.color(ctx)
 
     def frame(self, c, ctx, phase, level):
         st, n = ctx["state"], self.N
-        if st == "speaking":
-            self.history = self.history[1:] + [level]
-        else:
-            self.history = self.history[1:] + [0.0]
-        cy = self.BAND / 2 + 1
-        for i, it in enumerate(self.items["bars"]):
-            shape = 1 - abs(i - n / 2) / (n / 1.5)             # taller in the middle
+        self.smooth += (level - self.smooth) * 0.35          # ease, so bars don't jump frame to frame
+        cy = self.BAND / 2
+        for i in range(n):
+            u = (i - (n - 1) / 2) / ((n - 1) / 2)          # -1 .. 1 across the band
+            shape = 0.12 + 0.88 * math.cos(u * math.pi / 2) ** 2
             if st == "speaking":
-                v = self.history[(i * 7) % n] * (0.4 + 0.6 * wave(i, phase)) * shape * 1.6
+                v = (0.15 + 0.85 * self.smooth) * (0.35 + 0.65 * wave(i, phase, 7.0)) * shape * 1.45
             elif st == "listening":
-                v = 0.25 * (0.5 + 0.5 * math.sin(phase * 5 - i * 0.3)) * shape
+                v = 0.18 + 0.14 * math.sin(phase * 4 - i * 0.35)
+                v *= shape
             elif st == "thinking":
-                v = 0.45 * max(0.0, math.sin(phase * 4 - i * 0.25)) ** 4
+                v = 0.12 + 0.5 * max(0.0, math.sin(phase * 3.5 - i * 0.22)) ** 6
             else:
-                v = 0.0
-            hh = 2 + 32 * min(v, 1.0)
+                v = 0.1 * shape + 0.04
+            hh = 3 + (self.BAND - 18) * min(v, 1.0)
             x = 16 + i * self._bw + self._bw / 2
-            c.coords(it, x, cy - hh / 2, x, cy + hh / 2)
+            for key in ("glow", "bars"):
+                c.coords(self.items[key][i], x, cy - hh / 2, x, cy + hh / 2)
 
 
 class Orbit(Look):
