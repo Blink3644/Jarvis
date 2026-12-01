@@ -125,7 +125,7 @@ def test_knows_tab_lists_edits_deletes_and_forgets(monkeypatch):
     except Exception as e:  # no display / Tk problem
         pytest.skip(f"Tk unavailable: {e}")
     try:
-        assert "OFF" in win.knows_state.cget("text") and "tick box above" in win.knows_state.cget("text")
+        assert "OFF" in win.knows_state.cget("text") and "switch above" in win.knows_state.cget("text")
         win.vars["learn_about_me"].set(True)                 # follows the Learn about me tick box
         assert "ON" in win.knows_state.cget("text")
         assert len(win.knows_frame.winfo_children()) == 2

@@ -1,6 +1,6 @@
 # Tests to run on a real PC
 
-For version: 0.1.8.5
+For version: 0.1.9
 
 GitHub already runs the automated tests for every change. This list is only the things a computer can't
 check by itself: talking to Jarvis, listening to it, clicking around the settings, or using two PCs.
@@ -19,12 +19,12 @@ In this app: open Settings and click the "?" button at the bottom left to see th
 ## 1. Linked PCs: two Jarvis PCs at home
 Added: 2026-12-01 (Jarvis Link v1)
 You need: two Windows PCs with Jarvis, both on the same home Wi-Fi or network. Call them PC A and PC B.
-1. On both PCs: Settings > Linked PCs. Tick the box at the top to turn it on, give the PC a name you can say easily (for example "laptop"), and click Save. If Windows Firewall asks about Python, tick "Private networks" only, then click Allow. Expected: the status line says the link is on.
+1. On both PCs: Settings > Linked PCs. Switch on "Let other Jarvis PCs on my home network find this one" at the top, give the PC a name you can say easily (for example "laptop"), and click Save. If Windows Firewall asks about Python, tick "Private networks" only, then click Allow. Expected: the status line says the link is on.
 2. On PC A: click "Pair a new PC (show a code)". Expected: a big 6-digit code appears.
 3. On PC B: PC A should appear under "Jarvis PCs found on your network". Type the code from PC A into the "6-digit code" box and click Pair next to PC A. (If PC A doesn't appear, type PC A's address in the address box and click "Pair by address" instead.) Expected: both PCs say they're paired and show the same 4 words.
 4. On PC B say: "Hey Jarvis, is <PC A's name> on?" Expected: Jarvis says it is on.
 5. On PC B say: "Hey Jarvis, tell <PC A's name> dinner's ready." Expected: PC A says and shows "Message from <PC B's name>: dinner's ready."
-6. On PC A, under Paired PCs, untick "Intercom" for PC B. Repeat step 5. Expected: PC B says PC A doesn't allow that. Tick it again afterwards.
+6. On PC A, under Paired PCs, switch off "Intercom" for PC B. Repeat step 5. Expected: PC B says PC A doesn't allow that. Switch it back on afterwards.
 7. On PC A, right-click the tray icon and click Mute mic. Repeat step 5. Expected: PC B says PC A has its microphone muted. Unmute PC A afterwards.
 8. Right-click the tray icon on each PC. Expected: a "Linked PCs" menu lists the other PC.
 9. On PC A, click Remove next to PC B. Then on PC B say: "Hey Jarvis, is <PC A's name> on?" Expected: PC B says PC A removed the link.
@@ -32,7 +32,7 @@ You need: two Windows PCs with Jarvis, both on the same home Wi-Fi or network. C
 ## 2. ClickUp heads-up before a task is due
 Added: 2026-12-01
 You need: a ClickUp account already connected in Settings > Integrations (see test 5 if it isn't).
-1. Settings > Integrations > ClickUp: tick "Heads-up: Jarvis says when one of your tasks is almost due", set "Minutes before the task is due" to 30, click Save.
+1. Settings > Integrations > ClickUp: switch on "Heads-up: Jarvis says when one of your tasks is almost due", set "Minutes before the task is due" to 30, click Save.
 2. In ClickUp, make a task assigned to you, due today, with a due TIME about 20 minutes from now.
 3. Wait up to 5 minutes. Expected: Jarvis says "Heads up: ClickUp task <name> is due in <N> minutes." It says it only once.
 4. Make another task due today with NO time (date only). Expected: no heads-up for that one.
@@ -40,22 +40,22 @@ You need: a ClickUp account already connected in Settings > Integrations (see te
 ## 3. Calendar heads-up, morning brief and reminders
 Added: 2026-11-19
 You need: for step 1 only, Google Calendar connected in Settings > Integrations (see test 5).
-1. Settings > Integrations > Google Calendar: tick "Heads-up: Jarvis says when an event is about to start", set the minutes to 10, click Save. Make a Google Calendar event that starts in about 15 minutes. Expected: within 5 minutes of it being 10 minutes away, Jarvis says the event is about to start, once.
-2. Settings > General: tick "Morning brief", set the time to 2 minutes from now (for example 14:05), click Save. Expected: at that time Jarvis says the greeting and the weather (and calendar/ClickUp items if set up).
+1. Settings > Integrations > Google Calendar: switch on "Heads-up: Jarvis says when an event is about to start", set the minutes to 10, click Save. Make a Google Calendar event that starts in about 15 minutes. Expected: within 5 minutes of it being 10 minutes away, Jarvis says the event is about to start, once.
+2. Settings > General: switch on "Morning brief", set the time to 2 minutes from now (for example 14:05), click Save. Expected: at that time Jarvis says the greeting and the weather (and calendar/ClickUp items if set up).
 3. Say: "Hey Jarvis, remind me to stretch in 2 minutes." Expected: after 2 minutes Jarvis says the reminder.
 4. Say: "Hey Jarvis, remind me to check the oven in 5 minutes." Quit Jarvis from the tray, wait 6 minutes, start it again. Expected: Jarvis says "While I was off..." and the reminder.
 
 ## 4. Gemini Live voice mode (experimental)
 Added: 2026-11-17
 You need: a Google Gemini key. A free key may have no Live quota at all; then step 3's message is the expected result.
-1. Settings > Voice: tick "Live voice mode", click Save.
+1. Settings > Voice: switch on "Live voice mode", click Save.
 2. Say: "Hey Jarvis", then talk normally: "What's the weather like today?" Expected: a natural spoken answer, faster than normal.
 3. If instead Jarvis says Live mode is out of quota, that is fine: check that it still answers your question the normal way.
 4. Ask a follow-up straight away without "Hey Jarvis". Expected: it answers.
 5. Say: "Set a timer for one minute." Expected: the timer is set and goes off after a minute.
 6. While it is talking, talk over it. Expected: it stops and listens.
 7. Stay quiet for 20 seconds. Expected: the Live conversation ends and "Hey Jarvis" is needed again.
-8. Untick "Live voice mode" and click Save afterwards.
+8. Switch "Live voice mode" off and click Save afterwards.
 
 ## 5. Google Calendar and ClickUp basics
 Added: 2026-11-17
@@ -72,7 +72,7 @@ You need: a Google account and/or a ClickUp account. Skip the part you don't use
 
 ## 6. Learn about me
 Added: 2026-11-19
-1. Settings > Privacy & memory: tick "Learn about me", click Save.
+1. Settings > Privacy & memory: switch on "Learn about me", click Save.
 2. Say: "Hey Jarvis, my favourite food is lasagne." Then: "Hey Jarvis, that's all, thanks." Wait a minute.
 3. Settings > Privacy & memory > "What Jarvis knows". Expected: a fact about lasagne is listed. Edit it and click Save, then delete it. Expected: both changes stick after closing and reopening Settings.
 4. Start a game. Say: "Hey Jarvis, in this game I always play as a mage." End the conversation, wait a minute. Expected: the new fact shows that game's name in its game box.
@@ -96,11 +96,12 @@ You need: about an hour, and a Google account for the free online notebook.
 3. Set the list back to "Hey Jarvis" and click Save afterwards.
 
 ## 10. Everyday app checks
-Added: 2026-11-17 (steps 3 and 4 added 2026-12-01)
+Added: 2026-11-17 (steps 3 to 5 added 2026-12-01)
 1. Play a game in borderless or windowed mode with Jarvis running. Expected: no noticeable FPS drop, and you can click through the panel.
 2. Settings > General: tick "Start Jarvis when Windows starts", Save, restart the PC. Expected: Jarvis starts by itself. Untick it afterwards if you don't want that.
 3. Right-click the Jarvis tray icon and click "Move on-screen panel". Expected: the panel appears and says "Drag me where you want me". Drag it somewhere else, then double-click it. Expected: the hint goes away, the tray item is no longer ticked, and you can click through the panel again.
 4. Quit Jarvis from the tray and start it again, then say "Hey Jarvis, what time is it?" Expected: the panel shows up in the spot you dragged it to.
+5. Right-click the tray icon and click "Mute mic", then point at the icon without clicking. Expected: the little hover text says "Jarvis ... - mic muted". Click "Mute mic" again to turn the mic back on.
 
 ## 11. Other AI providers (only if you have a key)
 Added: 2026-11-17
@@ -118,7 +119,7 @@ Added: 2026-12-01
 Added: 2026-12-01
 Runs on the CPU: no graphics card needed. The first use downloads about 115 MB, so be online.
 1. Settings > Personality: pick "Jamaican (light Patois)". In the voice list pick "jamaican". Click Save.
-2. Say: "Hey Jarvis, what time is it?" Expected: a reply in light Patois on screen. The first reply or two may still be in the normal British voice while the Jamaican voice downloads (up to a minute or two).
+2. Say: "Hey Jarvis, what time is it?" Expected: a reply in light Patois on screen that's easy to read, in normal spelling like "Wah gwaan, boss! It's 3 o'clock." (not sound-it-out spellings like "kompyuuta" or "tudeh"). The first reply or two may still be in the normal British voice while the Jamaican voice downloads (up to a minute or two).
 3. After a minute, say: "Hey Jarvis, set a timer for 10 minutes." Expected: a Jamaican-accented voice answers, and the spoken words start within about 3 seconds of you finishing. Tell the owner which words were hard to understand.
 4. Say: "Hey Jarvis, set the volume to 40 and take a screenshot." Then: "Hey Jarvis, remember my keys are in the car." Expected: "40", "volume" and "screenshot" are easy to understand (these words were respelled on 2026-12-01). Say "remember" twice more: Jarvis may say it a slightly different way each time, which is on purpose.
 5. Settings: put Personality back to "Butler" and the voice back to "en-GB-RyanNeural", then Save. Expected: Jarvis sounds normal again.
@@ -131,3 +132,50 @@ Added: 2026-12-01
 4. Settings > About. Expected: a "What your PC needs" list.
 5. Type "graphics" in "Search settings". Expected: it finds the hardware lines and jumps to a page that has one.
 6. Check the lines fit in the window and aren't cut off.
+
+## 15. New look of the menus
+Added: 2026-12-01
+1. Open Settings. Expected: a JARVIS name at the top left, a search box that says "Search settings...", and the page you're on has a cyan bar next to it. Click through every page: each has a big title, a grey line under it, and its settings grouped in rounded boxes. Nothing overlaps or gets cut off, and you can scroll to the bottom of each page.
+2. Settings > General: click "Start Jarvis when Windows starts" (it's now an on/off switch). Click Cancel, open Settings again. Expected: the switch is back to how it was. Switch it on, click Save, open Settings again. Expected: it stays on. Put it back how you like it and Save.
+3. Settings > Voice: click the small "?" next to the sensitivity slider. Expected: a small dark window in the same style explains it; OK closes it.
+4. Settings > About > Check for updates. If an update shows, click Update. Expected: a "Yes / No" window in the same style asks first. Click No (nothing happens).
+5. Click the "?" at the bottom left. Expected: the test list opens, and each test's title sits in a shaded band.
+6. Right-click the Jarvis tray icon. Expected: thin lines under "Jarvis <version>" and above "Quit".
+7. Windows Settings > Personalization > Colors: switch between Light and Dark, then open Jarvis Settings again. Expected: it's readable in both.
+
+## 16. Pop-up looks
+Added: 2026-12-01
+1. Open Settings > General. Click the "Look of the on-screen panel" list. Expected: 7 looks: Arc Reactor (glowing orb), Holo Glass, Tactical, Waveform, Orbit, Neon, Minimal.
+2. Pick each look in turn and click "Preview" under the list. Expected: the pop-up shows that look for about 6 seconds with a sample answer and moving parts, then goes away. Nothing is saved yet.
+3. Check the edges up close. Expected: smooth rounded corners and soft glows with no jagged or blocky pixels, and you see your desktop through the corners, around the glows and in the gap between Orbit's ring and its speech bubble (no black boxes).
+4. Pick Arc Reactor, click Save, and say "Hey Jarvis, what's the weather like tomorrow?" Expected: the header says LISTENING (green), then THINKING (amber), then SPEAKING. While Jarvis talks, the little lines around the reactor jump with his voice.
+5. Repeat step 4 with each of the other looks. Expected: every look shows your question in quotes and the answer under it, and its colours change for listening, thinking and speaking.
+6. Right-click the tray icon and click "Move on-screen panel". Expected: the panel gets a bright outline and the header says MOVE MODE. Drag it somewhere, then double-click it. Expected: it stays where you put it.
+7. Play a game with the panel showing. Expected: no noticeable drop in frame rate.
+8. If Windows display scaling is above 100% (Settings > System > Display > Scale), check the panel. Expected: it's sized to match, and the text is sharp, not blurry.
+
+## 17. Settings window themes
+Added: 2026-12-01
+1. Open Settings > General. In the Look box, click "Look of this settings window". Expected: 8 choices: Jarvis (standard), Arc Reactor, Holo Glass, Tactical, Waveform, Orbit, Neon, Minimal. A new install starts on Jarvis (standard).
+2. Pick Arc Reactor, click Save, then open Settings again. Expected: dark blue colours, a small reactor badge with "J.A.R.V.I.S" at the top left, and cyan corner brackets on each box.
+3. Repeat step 2 for each of the others. Expected:
+   - Holo Glass: a glowing glass orb badge and rounded boxes with pill-shaped headings.
+   - Tactical: a cyan "JARVIS // CFG" bar with a clock and a hexagon, square corners, typewriter-style text, and cyan bars as box headings.
+   - Waveform: a band of cyan-to-green bars at the top, and a thin row of small bars along the bottom of each box.
+   - Orbit: a ring badge with two little moons, and very round boxes.
+   - Neon: a glowing pink ring badge and pink outlines round the boxes.
+   - Minimal: flat dark grey with no boxes, just the small blue orb next to "Jarvis", and grey section names.
+4. In each theme, look closely at the badge, the corners and the wave bars. Expected: smooth edges, no jagged or blocky pixels. If Windows display scaling is above 100%, the badge is sharp, not blurry.
+5. In any theme other than standard, click the "?" at the bottom left, and click a "?" next to a setting. Expected: both windows use the same colours.
+6. Click through every page in two or three themes. Expected: everything is readable and nothing is cut off.
+7. Put it back to Jarvis (standard), Save, and open Settings again. Expected: the normal look is back.
+
+## 18. Send feedback button
+Added: 2026-12-01
+No graphics card needed. For step 4 you need a free GitHub account (github.com/signup).
+1. Open Settings and click "Send feedback" at the bottom left. Expected: a "Send feedback" window opens with a Type list, a text box, and the last lines of the log in a box below.
+2. Read the log box. Expected: no API keys, no email addresses and not your Windows user name (it shows [YOU] instead). Tell the owner if you see anything private.
+3. Click "Open on GitHub" with the text box empty. Expected: it says "Write a few words first." and nothing opens.
+4. Type "This is a test of the feedback button, please close it" and click "Open on GitHub". Expected: your browser opens a new issue on the Jarvis page with the title, your words, the Jarvis and Windows version and the log lines filled in. Press "Create" (or Submit). Expected: the issue has the "feedback" label.
+5. Back in the window, untick "Include the last lines of the log" and click "Copy". Paste into Notepad. Expected: your words and the version line, with no log lines.
+6. Right-click the Jarvis tray icon. Expected: a "Send feedback..." item, which opens the same window.

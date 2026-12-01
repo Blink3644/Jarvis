@@ -29,9 +29,27 @@
 - Audit result: only two options need a graphics card: "Use graphics card for speech" (DirectML: any DirectX 12 card, AMD/Intel/NVIDIA, ~2 GB VRAM, no CUDA) and the Ollama (local) provider (strong GPU, NVIDIA or Ollama-supported AMD Radeon). OBS clips use the GPU encoder if OBS is set to it. Everything else (faster-whisper on CPU int8, openWakeWord ONNX on CPU, overlay, screenshots, PC-audio loopback, cloud AI and Live mode) runs on any PC, and the notes say so.
 - The lines are grey and searchable ("graphics", "GPU", "DirectX" find them). The Jamaican voice option carries its own note in that feature's branch.
 
+## Look of the menus (2026-12-01) — `jarvis/core/ui/style.py`
+- One palette for every customtkinter window: `style.apply_theme(ctk)` (called in `SettingsWindow.__init__`) loads the built-in "blue" theme and swaps in the Jarvis colours (accent = a deeper HUD cyan, so white button text stays readable). Colours are (light, dark) pairs. Button kinds: default = main action (accent), `**style.SECONDARY` (outlined), `**style.DANGER_BUTTON` (red, delete only), `**style.ROUND_HELP` (the "?").
+- Settings pages: `_header` (title + `PAGE_INFO` line) is added by `_build`; group settings with `s = self._section(page, "Title")` and fill `s`. `_menu` / `_entry` / `_check` put the name on the left and the control on the right (`_field`); `_check` is an on/off switch now (still a BooleanVar). Hint lines: `_label(..., color="gray60")` (small, muted); warnings: `color="orange"`.
+- `_dialog` replaces Windows' message boxes (help "?", "Are you sure?", update confirm) so they match; `_ask_yes` uses it.
+- Screenshots are made on Linux with Xvfb (fonts differ a little from Windows). NOT verified on a real PC: MANUAL_TESTS 15.
+
+## Settings window themes (2026-12-01) — `jarvis/core/ui/settings_themes.py`
+- Setting `settings_theme` (General > Look): "standard" (default, style.py's own colours) or one theme per pop-up look in `looks.LOOKS` (hud, glass, tactical, waveform, orbit, neon, minimal). Picked when the window opens (`settings_themes.apply` in `SettingsWindow.__init__`, before `style.apply_theme`), so a change shows the next time Settings opens.
+- `style.use_palette(dict, button_text=, radius=, font_family=)` swaps colours into the style module (plain colour = same in light and dark) and rebuilds the button kinds and `_OVERRIDES`; `use_palette(None)` restores `style.STANDARD`. Code that reads `style.X` at build time (dialogs, "?" tests window) follows automatically.
+- Per theme: `THEMES[key]` = (palette, button text colour, corner radius, font or None, box border or None); `DECOR[key]` = how `_section` boxes are dressed (`decorate_section`); `sidebar_badge` replaces the "JARVIS" name. Glass and Neon badges are drawn by the pop-up code itself (looks.py); the others by `draw_emblem`. All drawn with Pillow at 8x and shrunk (smooth), at 2x for high-DPI screens. Owner rule: never visibly pixelated.
+- NOT verified on a real PC: MANUAL_TESTS 17.
+
 ## Manual test list (2026-12-01) — `MANUAL_TESTS.md`, `jarvis/core/ui/manual_tests.py`, `tests/test_manual_tests.py`
 - Settings: "?" + "Tests to run" at the bottom left of the button bar, and Settings > About > "Show tests to run". Opens a read-only window that shows MANUAL_TESTS.md (plain Markdown: `#` title, `## N. Name` per test, `Added:` line, numbered steps with "Expected:"). The file ships in the friends' zip (not export-ignored) and the updater copies it.
 - Rule in CLAUDE.md (Team workflow 5): PRs add real-PC tests there, passed tests are removed, and every version bump updates its `For version:` line (the test fails until it matches `__version__`).
+
+## Send feedback (2026-12-01) — `jarvis/core/feedback.py`, `jarvis/core/ui/feedback_window.py`, `.github/ISSUE_TEMPLATE/feedback.yml`, `tests/test_feedback.py`
+- Button in the settings window's bottom bar and "Send feedback..." in the tray menu. Builds a link to GitHub's new-issue page with the feedback form filled in; the user presses Submit there. Jarvis holds no GitHub token and never posts by itself. "Copy" gives the same text for people without a GitHub account.
+- The form (`feedback.yml`) adds the "feedback" label for anyone. Query parameter names must match the form's field ids (`details`, `system`, `log`); a test checks this.
+- The repo is public, so feedback issues are public. `feedback.clean()` hides keys/tokens, emails and the Windows user name in the log tail and the user's text; the log is shown (editable) before sending. Links stay under ~7.5 KB (oldest log lines dropped first).
+- Claude picks up open issues labelled "feedback" in the daily polish run.
 
 ## Jarvis Link v1 (2026-12-01, waiting for a two-PC test) — `jarvis/core/link/`, `jarvis/pc/link_tools.py`, `jarvis/core/ui/linked_pcs_page.py`, `tests/test_link.py`
 - Design: `docs/jarvis-link-design.md`. Built: L1 presence (`linked_pcs` tool, tray "Linked PCs" submenu, settings page) and L2 intercom (`send_intercom`). Not built: L3 remote media/lock/sleep, L4 reminders. Never: shutdown/restart, syncing.
@@ -191,8 +209,9 @@
   %APPDATA%/Jarvis/wakewords/. cfg wake_model = "hey_jarvis" or a file name there; wakewords.load() falls back to
   hey_jarvis if missing/broken; Save hot-swaps the model (app._swap_wake). Smoke-tested with a copy of the built-in ONNX;
   NOT verified: a real Colab-trained model.
-- Moving the panel (2026-12-01): tray "Move on-screen panel" (ticked while on) -> `App.move_panel` -> `overlay.set_move_mode`. In move mode the panel isn't click-through and shows `MOVE_HINT`; double-click or right-click it ends move mode (`on_move_done` unticks the tray item). The tray tick reads `App.panel_moving`, not the overlay, because the overlay applies jobs later on its own thread. Saved `overlay_pos` is clamped to the whole desktop (all monitors, `GetSystemMetrics` virtual screen) so an unplugged monitor can't lose the panel (`overlay.clamp_pos`).
-- NOT verified: real look on screen, dragging the panel on a real PC (MANUAL_TESTS 10), game FPS, autostart reboot.
+- Moving the panel (2026-12-01): tray "Move on-screen panel" (ticked while on) -> `App.move_panel` -> `overlay.set_move_mode`. In move mode the panel isn't click-through and shows `MOVE_HINT`; double-click or right-click it ends move mode (`on_move_done` unticks the tray item). The tray tick reads `App.panel_moving`, not the overlay, because the overlay applies jobs later on its own thread. Saved `overlay_pos` is clamped to the whole desktop (all monitors, `GetSystemMetrics` virtual screen) so an unplugged monitor can't lose the panel (`overlay.clamp_pos`). While a drag is in progress `_place` only resizes, so a reply arriving mid-drag doesn't snap the panel back. Tray hover text adds "- mic muted" / "- microphone missing" (`Tray.TIP_STATE`).
+- Pop-up looks (2026-12-01): `ui/looks.py` holds 7 looks (cfg `theme`: hud = Arc Reactor, glass, tactical, waveform, orbit, neon, minimal). Owner rule: never visible pixels, so every look is painted with Pillow at 2x and scaled down with LANCZOS (`Pen`), text drawn with Pillow fonts (Segoe UI/Consolas on Windows, fallbacks elsewhere). `render(ctx, k)` paints still parts on text/state change; `compose(phase, level)` adds moving parts (`sprite_boxes`/`sprite`) ~30 fps only while not idle. `k` = display scale from Tk's DPI. On Windows `ui/layered.py` shows the RGBA picture with `UpdateLayeredWindow` (per-pixel alpha: smooth corners and glows over the desktop; never set Tk `-alpha` then, it breaks ULW). Elsewhere, or if ULW fails, it falls back to a canvas PhotoImage on `looks.OUTSIDE` + Tk `-alpha`. Settings > General "Preview" -> hook `preview_look` -> `overlay.preview_look(key)` shows a look for `PREVIEW_S` with fake voice level, saving nothing. Unknown theme keys fall back to Arc Reactor.
+- NOT verified: real look on screen (see-through corners, glow on Windows), dragging the panel on a real PC (MANUAL_TESTS 10), game FPS, autostart reboot.
 
 ## Voice fixes (2026-11-17, merged to main)
 - Log evidence: edge-tts `NoAudioReceived` -> pyttsx3 fallback; the NEXT reply was never spoken (pyttsx3
@@ -221,6 +240,9 @@
   length_scale 1.0. Ids: blank 0 between and around each char. 16 kHz output resampled to 24 kHz.
   Input names are read from the session (x/x_length/noise_scale/length_scale/noise_scale_w, or Piper-style
   input/input_lengths/scales); the log line "Jamaican voice loaded; inputs ..." shows them.
+- On screen vs voice: the personality writes readable texting-style Patois ("Wah gwaan, boss! Yuh want mi fi
+  check di weather today?"), which the pop-up shows as is. Only the voice runs it through `to_mms_text`, so
+  RESPELL also maps those everyday spellings (wah, yuh, nuh, pon, someting...) to the model's spelling.
 - `to_mms_text`: lowercase, numbers to Patois number words, `RESPELL` dict (English word, or a Patois spelling
   the model garbles, -> MMS spelling), q->k, x->ks, drops anything outside a-z space ' -. A tuple value means
   "take turns" (`_TURNS`, one itertools.cycle per word). "timer's" is looked up as "timer".

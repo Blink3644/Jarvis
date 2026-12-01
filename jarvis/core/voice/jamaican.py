@@ -68,6 +68,13 @@ RESPELL = {
     "redi": "reddi", "forty": "fuorti", "forti": "fuorti", "alarm": "alaam", "alarms": "alaam dem",
     "settings": "setinz peij", "setinz": "setinz peij", "update": "ap-deit", "updates": "ap-deit dem",
     "opdiet": "ap-deit",
+    # Everyday written Patois (what the "jamaican" personality shows on screen) -> the model's spelling.
+    "wah": "wa", "wha": "wa", "yuh": "yu", "yah": "ya", "nuh": "no", "nah": "na", "deh": "de",
+    "seh": "se", "weh": "we", "whe": "we", "pon": "pan", "cyaan": "kyaan", "cyah": "kya", "likkle": "likl",
+    "someting": "somting", "anyting": "enitin", "everyting": "evriting", "nutten": "notn", "nuttin": "notn",
+    "jus": "jos", "just": "jos", "anytime": "enitaim", "mawnin": "maanin", "evenin": "iivnin",
+    "aftanoon": "aftanuun", "inna": "ina", "bredda": "breda", "pickney": "pikni", "gimme": "gimi",
+    "unnu": "unu", "yeah": "ye", "ova": "uova", "fren": "fren", "problem": "prablem",
     # A tuple means "take turns": each use gets the next spelling (the owner liked all of these).
     "screenshot": ("skriin-shot", "skriin pikcha"), "skriinshat": ("skriin-shot", "skriin pikcha"),
     "screenshots": ("skriin-shot dem", "skriin pikcha dem"),

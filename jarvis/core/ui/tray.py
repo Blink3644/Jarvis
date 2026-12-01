@@ -46,7 +46,8 @@ def make_icon(state, size=64):
 
 class Tray:
     def __init__(self, on_open_settings, on_toggle_mute, on_quit, linked_pcs=None,
-                 on_move_panel=None, is_moving=None):
+                 on_move_panel=None, is_moving=None, on_feedback=None):
+        self.on_feedback = on_feedback        # () -> None: open the "Send feedback" window
         self.on_open_settings = on_open_settings
         self.on_move_panel = on_move_panel    # (on: bool) -> None: turn the panel's move mode on/off
         self.is_moving = is_moving or (lambda: False)
@@ -58,21 +59,28 @@ class Tray:
         self._icon = None
         self._lock = threading.Lock()
 
-    @staticmethod
-    def _tip():
+    TIP_STATE = {"muted": "mic muted", "warning": "microphone missing"}
+
+    def _tip(self):
+        """Hover text: the version, plus a reason when the icon is grey or red."""
         from jarvis import __version__
-        return f"Jarvis {__version__}"
+        extra = self.TIP_STATE.get(self._shown())
+        return f"Jarvis {__version__}" + (f" - {extra}" if extra else "")
 
     def _menu(self):
         import pystray
         from jarvis import __version__
         return pystray.Menu(
             pystray.MenuItem(f"Jarvis {__version__}", None, enabled=False),
+            pystray.Menu.SEPARATOR,
             pystray.MenuItem("Open settings", lambda i, it: self.on_open_settings(), default=True),
             pystray.MenuItem("Mute mic", self._toggle_mute, checked=lambda it: self.muted),
             pystray.MenuItem("Move on-screen panel", self._toggle_move, checked=lambda it: self._moving(),
                              visible=lambda it: self.on_move_panel is not None),
+            pystray.MenuItem("Send feedback...", lambda i, it: self.on_feedback(),
+                             visible=lambda it: self.on_feedback is not None),
             pystray.MenuItem("Linked PCs", pystray.Menu(self._linked_items), visible=lambda it: bool(self._linked())),
+            pystray.Menu.SEPARATOR,
             pystray.MenuItem("Quit", lambda i, it: self._quit()))
 
     def _linked(self) -> list[str]:
@@ -127,6 +135,7 @@ class Tray:
         if ic:
             try:
                 ic.icon = make_icon(self._shown())
+                ic.title = self._tip()
                 ic.update_menu()
             except Exception:
                 log.exception("tray refresh failed")
