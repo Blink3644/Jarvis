@@ -111,3 +111,12 @@ You need: an OpenAI or Anthropic API key. Groq is already confirmed.
 Added: 2026-12-01
 1. Open Settings and click the "?" at the bottom left, next to "Tests to run". Expected: a window "Tests to run on a real PC" opens with bold headings and numbered steps, and you can scroll it.
 2. Settings > About > "Show tests to run". Expected: the same window opens.
+
+## 13. Hardware notes next to settings
+Added: 2026-12-01
+1. Open Settings > Voice. Expected: under "Use graphics card for speech" a grey line starts "Hardware:" and says it needs a DirectX 12 graphics card and that AMD, Intel and NVIDIA all work. Under the speech recognition model and the wake word, grey lines say no graphics card is needed.
+2. Settings > AI providers: add "Ollama (local)". Expected: its box has a grey "Hardware:" line saying it needs a strong graphics card (NVIDIA, or a supported AMD Radeon card).
+3. Settings > Integrations, OBS section. Expected: a grey "Hardware:" line about OBS's video encoder (NVIDIA NVENC, AMD AMF or Intel Quick Sync).
+4. Settings > About. Expected: a "What your PC needs" list.
+5. Type "graphics" in "Search settings". Expected: it finds the hardware lines and jumps to a page that has one.
+6. Check the lines fit in the window and aren't cut off.

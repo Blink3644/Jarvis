@@ -75,6 +75,20 @@ It closes Jarvis, swaps in the new files and starts Jarvis again. Your settings,
 
 ---
 
+## What your PC needs
+
+Jarvis runs on any Windows 10 or 11 PC. **No graphics card is needed** for the normal features: the wake word, speech recognition, screenshots and "listen to this" all run on your processor, and the AI runs online.
+
+Only these optional settings need more (each one says so in Settings, next to the option, in a grey "Hardware:" line):
+
+- **Use graphics card for speech** (Settings → Voice): a graphics card that supports DirectX 12, with about 2 GB of free video memory. AMD, Intel and NVIDIA cards all work (no CUDA needed).
+- **Ollama (local)** (Settings → AI providers): runs the AI on your own PC, so it needs a strong graphics card with 8 GB or more of video memory: NVIDIA, or an AMD Radeon card that Ollama supports. Without one it is very slow.
+- **"Clip that" with OBS:** any PC that runs OBS. OBS is lighter on games if it records with your graphics card's encoder (NVIDIA NVENC, AMD AMF or Intel Quick Sync).
+
+Settings → About shows the same list.
+
+---
+
 ## Things to try
 
 | Say | What happens |
