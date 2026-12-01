@@ -131,3 +131,13 @@ Added: 2026-12-01
 4. Settings > About. Expected: a "What your PC needs" list.
 5. Type "graphics" in "Search settings". Expected: it finds the hardware lines and jumps to a page that has one.
 6. Check the lines fit in the window and aren't cut off.
+
+## 15. Pop-up looks
+Added: 2026-12-01
+1. Open Settings > General. Click the "Look of the on-screen panel" list. Expected: 7 looks: Arc Reactor (glowing orb), Holo Glass, Tactical, Waveform, Orbit, Neon, Minimal.
+2. Pick each look in turn and click "Preview" under the list. Expected: the pop-up shows that look for about 6 seconds with a sample answer and moving parts, then goes away. Nothing is saved yet.
+3. Check the corners. Expected: Holo Glass, Waveform, Orbit, Neon and Minimal have rounded corners, Tactical has two cut corners, and you see your desktop (not black squares) in the corners and in the gap between Orbit's ring and its speech bubble.
+4. Pick Arc Reactor, click Save, and say "Hey Jarvis, what's the weather like tomorrow?" Expected: the header says LISTENING (green), then THINKING (amber), then SPEAKING. While Jarvis talks, the little lines around the reactor jump with his voice.
+5. Repeat step 4 with each of the other looks. Expected: every look shows your question in quotes and the answer under it, and its colours change for listening, thinking and speaking.
+6. Right-click the tray icon and click "Move on-screen panel". Expected: the panel gets a bright outline and the header says MOVE MODE. Drag it somewhere, then double-click it. Expected: it stays where you put it.
+7. Play a game with the panel showing. Expected: no noticeable drop in frame rate.

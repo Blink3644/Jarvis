@@ -192,7 +192,8 @@
   hey_jarvis if missing/broken; Save hot-swaps the model (app._swap_wake). Smoke-tested with a copy of the built-in ONNX;
   NOT verified: a real Colab-trained model.
 - Moving the panel (2026-12-01): tray "Move on-screen panel" (ticked while on) -> `App.move_panel` -> `overlay.set_move_mode`. In move mode the panel isn't click-through and shows `MOVE_HINT`; double-click or right-click it ends move mode (`on_move_done` unticks the tray item). The tray tick reads `App.panel_moving`, not the overlay, because the overlay applies jobs later on its own thread. Saved `overlay_pos` is clamped to the whole desktop (all monitors, `GetSystemMetrics` virtual screen) so an unplugged monitor can't lose the panel (`overlay.clamp_pos`).
-- NOT verified: real look on screen, dragging the panel on a real PC (MANUAL_TESTS 10), game FPS, autostart reboot.
+- Pop-up looks (2026-12-01): `ui/looks.py` holds 7 looks (cfg `theme`: hud = Arc Reactor, glass, tactical, waveform, orbit, neon, minimal). Each look's `draw(canvas, ctx)` builds the panel on content/state change and returns (w, h); `frame(canvas, ctx, phase, level)` moves a few items ~30 fps only while not idle. `overlay._ctx()` gives state (idle/listening/thinking/speaking/notice), header word, question, body. Corners and the Orbit gap use `looks.OUTSIDE`, made see-through on Windows with Tk's `-transparentcolor`. Settings > General "Preview" -> hook `preview_look` -> `overlay.preview_look(key)` shows a look for `PREVIEW_S` with fake voice level, saving nothing. Unknown theme keys fall back to Arc Reactor.
+- NOT verified: real look on screen (MANUAL_TESTS 15: see-through corners, glow on Windows), dragging the panel on a real PC (MANUAL_TESTS 10), game FPS, autostart reboot.
 
 ## Voice fixes (2026-11-17, merged to main)
 - Log evidence: edge-tts `NoAudioReceived` -> pyttsx3 fallback; the NEXT reply was never spoken (pyttsx3
