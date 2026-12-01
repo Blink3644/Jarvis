@@ -27,6 +27,7 @@ from .. import config, paths, providers, secrets
 from . import style
 from jarvis.pc.timers import parse_clock
 from .looks import LABELS as LOOK_LABELS
+from . import settings_themes
 
 log = logging.getLogger(__name__)
 
@@ -34,6 +35,7 @@ NEW_DEFAULTS = {
     "start_with_windows": False,
     "startup_greeting": "simple",     # off | simple | brief
     "theme": "hud",                   # hud | minimal
+    "settings_theme": "standard",     # settings_themes.LABELS
 }
 
 AUTO_LOOK_LABELS = {"ask": "Only when asked", "games": "In games only", "always": "Always"}
@@ -45,6 +47,7 @@ HISTORY_LABELS = {"session": "Session only (forget when Jarvis closes)",
                   "remember": "Remember recent conversations (sends more data to your AI services)"}
 GREETING_LABELS = {"off": "Off", "simple": "Simple greeting", "brief": "Daily brief"}
 THEME_LABELS = dict(LOOK_LABELS)   # hud (Arc Reactor) | glass | tactical | waveform | orbit | neon | minimal
+SETTINGS_THEME_LABELS = dict(settings_themes.LABELS)   # standard (default) | one per pop-up look
 VOICES = ["en-GB-RyanNeural", "en-GB-ThomasNeural", "en-GB-SoniaNeural", "en-US-GuyNeural",
           "en-US-AriaNeural", "en-US-ChristopherNeural", "jamaican"]
 DEFAULT_DEVICE = "(Windows default)"
@@ -130,6 +133,7 @@ HARDWARE_NOTES = {
                  "this PC and need a strong graphics card.",
     "theme": "Hardware: every look runs on any PC, no graphics card needed. The moving parts use a little "
              "processor time, and only while Jarvis listens, thinks or speaks.",
+    "settings_theme": "Hardware: any PC, no graphics card needed. It only changes how this window looks.",
     "auto_look": "Hardware: any PC. Games in exclusive fullscreen give a black picture; use borderless or windowed.",
     "listen": "Hardware: any speakers or headphones. Jarvis records what Windows plays, no Stereo Mix or extra "
               "cable needed.",
@@ -229,7 +233,8 @@ def build_cfg(base: dict, form: dict) -> tuple[dict, list[str]]:
     for k, allowed in (("personality", config.PERSONALITIES), ("history_mode", config.HISTORY_MODES),
                        ("reply_mode", config.REPLY_MODES), ("auto_look", tuple(AUTO_LOOK_LABELS)),
                        ("stt_model", config.STT_MODELS),
-                       ("startup_greeting", tuple(GREETING_LABELS)), ("theme", tuple(THEME_LABELS))):
+                       ("startup_greeting", tuple(GREETING_LABELS)), ("theme", tuple(THEME_LABELS)),
+                       ("settings_theme", tuple(SETTINGS_THEME_LABELS))):
         if k in f:
             if f[k] not in allowed:
                 errors.append(f"Unknown choice for {k}.")
@@ -443,6 +448,7 @@ class SettingsWindow:
         for k, v in NEW_DEFAULTS.items():
             self.cfg.setdefault(k, v)
         self.h = _Hooks(hooks)
+        self.look = settings_themes.apply(self.cfg.get("settings_theme"))   # this window's colours
         style.apply_theme(ctk)
         self.win = ctk.CTkToplevel(root) if root is not None else ctk.CTk()
         from jarvis import __version__
@@ -504,6 +510,11 @@ class SettingsWindow:
         head = self.ctk.CTkLabel(card, text=title.upper(), anchor="w", text_color=style.ACCENT_TEXT,
                                  font=style.font(self.ctk, style.SECTION_SIZE, bold=True))
         head.pack(fill="x", padx=16, pady=(12, 2))
+        if self.look != "standard":
+            try:
+                settings_themes.decorate_section(self, self.look, card, head, title)
+            except Exception:
+                log.exception("settings theme %s", self.look)
         self._index(title, head)
         inner = self.ctk.CTkFrame(card, fg_color="transparent")
         inner.pack(fill="x", padx=8, pady=(0, 10))
@@ -612,8 +623,9 @@ class SettingsWindow:
         bar.pack(side="bottom", fill="x", padx=16, pady=(8, 12))
         side = ctk.CTkFrame(self.win, width=200, fg_color=style.SIDEBAR_BG)
         side.pack(side="left", fill="y", padx=(12, 0), pady=(12, 0))
-        ctk.CTkLabel(side, text="\u25cf  JARVIS", anchor="w", text_color=style.ACCENT_TEXT,
-                     font=style.font(ctk, 18, bold=True)).pack(fill="x", padx=16, pady=(14, 10))
+        if settings_themes.sidebar_badge(self, self.look, side) is None:
+            ctk.CTkLabel(side, text="\u25cf  JARVIS", anchor="w", text_color=style.ACCENT_TEXT,
+                         font=style.font(ctk, 18, bold=True)).pack(fill="x", padx=16, pady=(14, 10))
         # search_var holds the query (tests set it directly). The entry has no textvariable so it can show
         # placeholder text; typing copies its text into search_var.
         self.search_var = ctk.StringVar()
@@ -683,6 +695,10 @@ class SettingsWindow:
         self.ctk.CTkButton(row, text="Preview", width=90, command=lambda: self._preview_look(look.get()),
                            state="normal" if self.h.get("preview_look") else "disabled").pack(side="right", pady=(0, 4))
         self._hw(s, "theme")
+        self._menu(s, "settings_theme", SETTINGS_THEME_LABELS, c.get("settings_theme", "standard"),
+                   "Look of this settings window (matches a pop-up look)")
+        self._label(s, "Changes show the next time you open Settings.", color="gray60")
+        self._hw(s, "settings_theme")
         s = self._section(p, "Startup")
         self._menu(s, "startup_greeting", GREETING_LABELS, c["startup_greeting"], "Greeting at startup")
         self._check(s, "start_with_windows", c["start_with_windows"], "Start Jarvis when Windows starts")
@@ -1791,7 +1807,7 @@ class SettingsWindow:
     def collect_form(self) -> dict:
         labelled = {"personality": PERSONALITY_LABELS, "reply_mode": REPLY_LABELS,
                     "history_mode": HISTORY_LABELS, "startup_greeting": GREETING_LABELS,
-                    "theme": THEME_LABELS, "auto_look": AUTO_LOOK_LABELS,
+                    "theme": THEME_LABELS, "settings_theme": SETTINGS_THEME_LABELS, "auto_look": AUTO_LOOK_LABELS,
                     "wake_model": getattr(self, "wake_choices", {})}
         form = {}
         for k, v in self.vars.items():

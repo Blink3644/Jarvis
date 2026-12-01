@@ -35,6 +35,12 @@
 - `_dialog` replaces Windows' message boxes (help "?", "Are you sure?", update confirm) so they match; `_ask_yes` uses it.
 - Screenshots are made on Linux with Xvfb (fonts differ a little from Windows). NOT verified on a real PC: MANUAL_TESTS 15.
 
+## Settings window themes (2026-12-01) — `jarvis/core/ui/settings_themes.py`
+- Setting `settings_theme` (General > Look): "standard" (default, style.py's own colours) or one theme per pop-up look in `looks.LOOKS` (hud, glass, tactical, waveform, orbit, neon, minimal). Picked when the window opens (`settings_themes.apply` in `SettingsWindow.__init__`, before `style.apply_theme`), so a change shows the next time Settings opens.
+- `style.use_palette(dict, button_text=, radius=, font_family=)` swaps colours into the style module (plain colour = same in light and dark) and rebuilds the button kinds and `_OVERRIDES`; `use_palette(None)` restores `style.STANDARD`. Code that reads `style.X` at build time (dialogs, "?" tests window) follows automatically.
+- Per theme: `THEMES[key]` = (palette, button text colour, corner radius, font or None, box border or None); `DECOR[key]` = how `_section` boxes are dressed (`decorate_section`); `sidebar_badge` replaces the "JARVIS" name. Glass and Neon badges are drawn by the pop-up code itself (looks.py); the others by `draw_emblem`. All drawn with Pillow at 8x and shrunk (smooth), at 2x for high-DPI screens. Owner rule: never visibly pixelated.
+- NOT verified on a real PC: MANUAL_TESTS 17.
+
 ## Manual test list (2026-12-01) — `MANUAL_TESTS.md`, `jarvis/core/ui/manual_tests.py`, `tests/test_manual_tests.py`
 - Settings: "?" + "Tests to run" at the bottom left of the button bar, and Settings > About > "Show tests to run". Opens a read-only window that shows MANUAL_TESTS.md (plain Markdown: `#` title, `## N. Name` per test, `Added:` line, numbered steps with "Expected:"). The file ships in the friends' zip (not export-ignored) and the updater copies it.
 - Rule in CLAUDE.md (Team workflow 5): PRs add real-PC tests there, passed tests are removed, and every version bump updates its `For version:` line (the test fails until it matches `__version__`).

@@ -62,6 +62,7 @@ DEFAULTS = {
     "live_idle_seconds": 20,          # close the Live session after this much quiet
     # ---- tray, settings window, on-screen panel (Stage A4) ----
     "theme": "hud",                   # hud (Arc Reactor) | glass | tactical | waveform | orbit | neon | minimal
+    "settings_theme": "standard",     # look of the settings window: standard or one per pop-up look
     "overlay_hide_s": 8,              # panel hides this long after a reply
     "overlay_pos": None,              # [x, y] once the user has moved it
     "start_with_windows": False,
