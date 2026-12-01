@@ -10,6 +10,8 @@ import threading
 from jarvis.core.link import DEFAULT_PORT, LinkError, link
 from jarvis.core.link.peers import PERMISSIONS
 
+from . import style
+
 log = logging.getLogger(__name__)
 
 POLL_MS = 1500
@@ -21,7 +23,8 @@ class LinkedPage:
         self.sw, self.ctk = sw, sw.ctk
         c = sw.cfg
         ctk = self.ctk
-        p = sw._scroll(tab)
+        page = sw._scroll(tab)
+        p = sw._section(page, "This PC")
         sw._label(p, "Link Jarvis on other PCs in your home (for example a sibling's or the living room PC), so "
                      "you can ask \"is the laptop on?\" or say \"tell the living room dinner's ready\". "
                      "Only PCs you pair here, with a code, can reach this one. Nothing is shared or synced "
@@ -37,19 +40,19 @@ class LinkedPage:
                      "Allow. Click Save after changing the options above.", color="gray60", wrap=640)
         self.status = sw._label(p, "")
 
-        sw._label(p, "Pair a new PC", bold=True)
+        p = sw._section(page, "Pair a new PC")
         sw._label(p, "On this PC: click the button and a 6-digit code appears. On the other PC: open Linked PCs, "
                      "pick this PC in its list (or type this PC's address) and type the code there.",
                   color="gray60", wrap=640)
         row = ctk.CTkFrame(p, fg_color="transparent")
         row.pack(fill="x", padx=8, pady=4)
         ctk.CTkButton(row, text="Pair a new PC (show a code)", width=210, command=self._show_code).pack(side="left")
-        ctk.CTkButton(row, text="Cancel code", width=100, fg_color="gray40",
+        ctk.CTkButton(row, text="Cancel code", width=100, **style.SECONDARY,
                       command=self._cancel_code).pack(side="left", padx=6)
         self.code_label = ctk.CTkLabel(p, text="", anchor="w", font=ctk.CTkFont(size=22, weight="bold"))
         self.code_label.pack(fill="x", padx=8)
 
-        sw._label(p, "Pair with a PC that shows a code", bold=True)
+        p = sw._section(page, "Pair with a PC that shows a code")
         row = ctk.CTkFrame(p, fg_color="transparent")
         row.pack(fill="x", padx=8, pady=4)
         self.code_entry = ctk.CTkEntry(row, width=120, placeholder_text="6-digit code")
@@ -62,8 +65,8 @@ class LinkedPage:
         self.found_box = ctk.CTkFrame(p, fg_color="transparent")
         self.found_box.pack(fill="x", padx=8)
 
-        sw._label(p, "Paired PCs", bold=True)
-        sw._label(p, "Ticks below are what that PC may do on THIS PC. Changes save straight away.",
+        p = sw._section(page, "Paired PCs")
+        sw._label(p, "The switches below are what that PC may do on THIS PC. Changes save straight away.",
                   color="gray60")
         self.paired_box = ctk.CTkFrame(p, fg_color="transparent")
         self.paired_box.pack(fill="x", padx=8)
@@ -114,7 +117,7 @@ class LinkedPage:
             for w in box.winfo_children():
                 w.destroy()
         if not found:
-            ctk.CTkLabel(self.found_box, text="(none found yet)", anchor="w", text_color="gray60").pack(fill="x")
+            ctk.CTkLabel(self.found_box, text="(none found yet)", anchor="w", text_color=style.MUTED).pack(fill="x")
         for dev, name, addr, port in found:
             row = ctk.CTkFrame(self.found_box, fg_color="transparent")
             row.pack(fill="x", pady=1)
@@ -122,22 +125,22 @@ class LinkedPage:
             ctk.CTkButton(row, text="Pair", width=70,
                           command=lambda a=f"{addr}:{port}": self._pair(a)).pack(side="left")
         if not peers:
-            ctk.CTkLabel(self.paired_box, text="(no PCs paired)", anchor="w", text_color="gray60").pack(fill="x")
+            ctk.CTkLabel(self.paired_box, text="(no PCs paired)", anchor="w", text_color=style.MUTED).pack(fill="x")
         for dev, name, state, perms in peers:
-            box = ctk.CTkFrame(self.paired_box)
+            box = ctk.CTkFrame(self.paired_box, fg_color=style.INNER_BG)
             box.pack(fill="x", pady=3)
             row = ctk.CTkFrame(box, fg_color="transparent")
-            row.pack(fill="x", padx=6, pady=2)
+            row.pack(fill="x", padx=10, pady=(6, 2))
             ctk.CTkLabel(row, text=f"{name}: {state}", anchor="w", width=360,
                          font=ctk.CTkFont(weight="bold")).pack(side="left")
-            ctk.CTkButton(row, text="Remove", width=80, fg_color="gray40",
+            ctk.CTkButton(row, text="Remove", width=80, **style.DANGER_BUTTON,
                           command=lambda d=dev, n=name: self._remove(d, n)).pack(side="right")
             pdict = dict(perms)
             for perm, text in PERMISSIONS.items():
                 v = ctk.BooleanVar(value=bool(pdict.get(perm)))
-                ctk.CTkCheckBox(box, text=text, variable=v,
-                                command=lambda d=dev, k=perm, var=v: self._set_perm(d, k, var.get())
-                                ).pack(anchor="w", padx=16, pady=1)
+                ctk.CTkSwitch(box, text=text, variable=v, onvalue=True, offvalue=False,
+                              command=lambda d=dev, k=perm, var=v: self._set_perm(d, k, var.get())
+                              ).pack(anchor="w", padx=16, pady=2)
 
     # ---- actions
     def _show_code(self):

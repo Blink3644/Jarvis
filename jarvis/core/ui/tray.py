@@ -71,11 +71,13 @@ class Tray:
         from jarvis import __version__
         return pystray.Menu(
             pystray.MenuItem(f"Jarvis {__version__}", None, enabled=False),
+            pystray.Menu.SEPARATOR,
             pystray.MenuItem("Open settings", lambda i, it: self.on_open_settings(), default=True),
             pystray.MenuItem("Mute mic", self._toggle_mute, checked=lambda it: self.muted),
             pystray.MenuItem("Move on-screen panel", self._toggle_move, checked=lambda it: self._moving(),
                              visible=lambda it: self.on_move_panel is not None),
             pystray.MenuItem("Linked PCs", pystray.Menu(self._linked_items), visible=lambda it: bool(self._linked())),
+            pystray.Menu.SEPARATOR,
             pystray.MenuItem("Quit", lambda i, it: self._quit()))
 
     def _linked(self) -> list[str]:

@@ -345,6 +345,9 @@ class App:
                 if app.va:
                     app.va.events.put("reopen_mic")
 
+            def preview_look(self, key):
+                app.overlay.preview_look(key)
+
             def apply(self, cfg):
                 old_wake = app.cfg.get("wake_model")
                 app.cfg.clear()

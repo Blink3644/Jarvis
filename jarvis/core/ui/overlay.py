@@ -1,4 +1,7 @@
-"""On-screen overlay: animated orb + text panel (HUD theme) or a clean panel (Minimal).
+"""On-screen overlay: the pop-up panel Jarvis shows while it listens, thinks and speaks.
+
+How it looks is up to the chosen look in looks.py (Arc Reactor, Holo Glass, Tactical, Waveform,
+Orbit, Neon, Minimal).
 
 Implements the same UI interface as ConsoleUI. Every public method is thread-safe: it only puts a
 job on a queue, and the Tk thread (started by start()) applies it. Idle = no animation, hidden =
@@ -10,19 +13,20 @@ import queue
 import threading
 import time
 
+from jarvis.core.ui import layered, looks
+
 log = logging.getLogger(__name__)
 
 MAX_SHOWN = 1500                      # characters of a reply shown at once (the end of it)
-THEMES = {
-    "hud": {"bg": "#04121c", "fg": "#bfefff", "dim": "#4f8ba3", "accent": "#35d8ff", "alpha": 0.9, "width": 400},
-    "minimal": {"bg": "#202124", "fg": "#f1f3f4", "dim": "#9aa0a6", "accent": "#8ab4f8", "alpha": 0.96, "width": 360},
-}
-STATE_COLORS = {"idle": "#35d8ff", "listening": "#3cebaa", "thinking": "#ffbe3c", "speaking": "#78dcff"}
+STATE_COLORS = looks.STATE_COLORS
+PREVIEW_S = 6                         # how long Settings' "Preview" shows a look
+PREVIEW_TEXT = ("Good evening, sir. This is how I'll look when I talk to you. "
+                "Pick the look you like and press Save.")
 STATUS_TO_ORB = {"idle": "idle", "listen": "listening", "ptt": "listening", "followup": "listening",
                  "followup_heard": "thinking", "busy": "thinking", "mic_lost": "idle"}
 MOVE_HINT = "Drag me where you want me. Double-click or right-click me when you're done."
-STATUS_LABEL = {"listen": "Listening...", "ptt": "Listening...", "followup": "Still listening...",
-                "busy": "Thinking...", "mic_lost": "Microphone missing"}
+STATUS_LABEL = {"listen": "Go ahead, I'm listening.", "ptt": "Go ahead, I'm listening.",
+                "followup": "Still listening...", "busy": "Working on it...", "mic_lost": "Microphone missing"}
 
 
 class AutoHide:
@@ -91,7 +95,15 @@ class Overlay:
         self.reply = ""
         self.label = ""
         self.size = (400, 80)
-        self.glow = self.ring = self.core = None
+        self.notice_on = False              # the text on show is a notice (limit hit, error...)
+        self.preview = None                 # (look key, end time) while Settings previews a look
+        self.look = None
+        self._last_ctx = None
+        self._saved_text = ("", "", False, "idle")
+        self.layered = layered.available()  # Windows: per-pixel see-through window (smooth edges)
+        self.k = 1.0                        # display scale (125 %, 150 % ... in Windows display settings)
+        self._photo = None
+        self._img_item = None
         self.hider = AutoHide(cfg.get("overlay_hide_s", 8), clock)
         self._anim = False
         self._drag = None
@@ -139,6 +151,10 @@ class Overlay:
     def set_theme(self, name):
         self._put("theme", name)
 
+    def preview_look(self, name):
+        """Show a look for a few seconds with sample text (Settings' Preview button). Saves nothing."""
+        self._put("preview", name)
+
     # ---------- Tk thread ----------
     def _run(self):
         try:
@@ -154,6 +170,10 @@ class Overlay:
             self.canvas.bind("<ButtonRelease-1>", self._release)
             self.canvas.bind("<Double-Button-1>", self._finish_move)
             self.canvas.bind("<ButtonPress-3>", self._finish_move)
+            try:
+                self.k = max(1.0, min(3.0, self.root.winfo_fpixels("1i") / 96.0))
+            except Exception:
+                self.k = 1.0
             self._apply_theme()
         except Exception:
             log.exception("overlay could not start (no display?)")
@@ -172,16 +192,20 @@ class Overlay:
             except Exception:
                 pass
 
-    def _theme(self):
-        return THEMES.get(self.cfg.get("theme"), THEMES["hud"])
+    def _look_key(self):
+        if self.preview:
+            return self.preview[0]
+        key = self.cfg.get("theme", "hud")
+        return key if key in looks.LOOKS else "hud"
 
     def _apply_theme(self):
-        t = self._theme()
-        self.canvas.configure(bg=t["bg"])
-        try:
-            self.root.attributes("-alpha", t["alpha"])
-        except Exception:
-            pass
+        self.look = looks.get(self._look_key())
+        self.canvas.configure(bg=looks.OUTSIDE)
+        if not self.layered:                  # the layered window carries its own see-through
+            try:
+                self.root.attributes("-alpha", self.look.alpha)
+            except Exception:
+                pass
         self._redraw()
 
     def _poll(self):
@@ -196,6 +220,8 @@ class Overlay:
             pass
         except Exception:
             log.exception("overlay job failed")
+        if self.preview and self.clock() >= self.preview[1]:
+            self._end_preview()
         if self.visible and self.hider.expired():
             self._hide()
         self.root.after(30 if self.visible else 60, self._poll)
@@ -208,6 +234,8 @@ class Overlay:
         elif kind == "status":
             s = job[1]
             self.label = STATUS_LABEL.get(s, "")
+            if s in STATUS_LABEL:
+                self.notice_on = False
             self.orb = "speaking" if self.speaking else STATUS_TO_ORB.get(s, "idle")
             self.hider.hold = s in ("listen", "ptt", "followup", "busy") or self.speaking
             if not self.hider.hold:
@@ -215,7 +243,7 @@ class Overlay:
             if s in STATUS_LABEL or self.visible:
                 self._show()
         elif kind == "user":
-            self.user_line, self.reply = job[1], ""
+            self.user_line, self.reply, self.notice_on = job[1], "", False
             self._show()
         elif kind == "reply":
             if job[1]:
@@ -225,7 +253,7 @@ class Overlay:
             if job[2]:
                 self.hider.touch(len(self.reply))
         elif kind == "notice":
-            self.user_line, self.reply = "", job[1]
+            self.user_line, self.reply, self.notice_on = "", job[1], True
             self._show()
             self.hider.touch(len(job[1]))
         elif kind == "speaking":
@@ -234,7 +262,10 @@ class Overlay:
             self.hider.hold = job[1]
             if not job[1]:
                 self.hider.touch(len(self.reply))
+            if job[1]:
+                self.notice_on = False
             if self.visible:
+                self._redraw()                # header word and colours follow the state
                 self._start_anim()
         elif kind == "move":
             self._set_move(job[1])
@@ -242,8 +273,27 @@ class Overlay:
             job[1]()
         elif kind == "theme":
             self.cfg["theme"] = job[1]
+            self.preview = None
             self._apply_theme()
             self._place()
+        elif kind == "preview":
+            self._start_preview(job[1])
+
+    def _start_preview(self, key):
+        self.preview = (key if key in looks.LOOKS else "hud", self.clock() + PREVIEW_S)
+        self._saved_text = (self.user_line, self.reply, self.speaking, self.orb)
+        self.user_line, self.reply = "what do you look like?", PREVIEW_TEXT
+        self.speaking, self.orb = True, "speaking"
+        self._apply_theme()
+        self._show()
+        self.hider.hold = True
+
+    def _end_preview(self):
+        self.preview = None
+        self.user_line, self.reply, self.speaking, self.orb = self._saved_text
+        self.hider.hold = False
+        self._apply_theme()
+        self._hide()
 
     def _set_move(self, on):
         if on == self.move_mode:
@@ -268,66 +318,80 @@ class Overlay:
             parts.append(("dim", self.label))
         return parts
 
-    def _redraw(self):
-        """Redraw everything (only on content change, never per animation frame)."""
-        c, t = self.canvas, self._theme()
-        c.delete("all")
-        w = t["width"]
-        hud = self.cfg.get("theme", "hud") != "minimal"
-        if hud:
-            self.cx, self.cy, self.r = 38, 38, 20
-            self.glow = c.create_oval(0, 0, 0, 0, outline=t["accent"], width=2)
-            self.ring = c.create_oval(0, 0, 0, 0, outline=t["accent"], width=3)
-            self.core = c.create_oval(0, 0, 0, 0, fill=t["accent"], outline="")
-            x = 80
-            self._orb_frame(0)
-        else:
-            self.glow = self.ring = None
-            self.core = c.create_oval(14, 16, 24, 26, fill=t["accent"], outline="")
-            x = 36
-        y, bottom = 14, 0
+    def _ctx(self):
+        """What the look needs to draw: state, header word, question, body."""
+        state = "speaking" if self.speaking else self.orb
+        if self.notice_on and state == "idle":
+            state = "notice"
+        word = "move" if self.move_mode else state
+        body, body_dim = "", False
         for kind, text in self._text_block():
-            col = t["fg"] if kind == "fg" else t["dim"]
-            it = c.create_text(x, y, text=text, anchor="nw", fill=col, width=w - x - 14,
-                               font=("Segoe UI", 10 if kind == "dim" else 11))
-            y = c.bbox(it)[3] + 6
-            bottom = y
-        h = max(bottom + 10, 80 if hud else 44)
-        c.configure(width=w, height=h)
-        self.size = (w, h)
-        c.create_rectangle(1, 1, w - 1, h - 1, outline=t["dim"] if hud else "#3c4043", width=1)
+            if text.startswith("You: ") and kind == "dim":
+                continue
+            body, body_dim = text, (kind == "dim")
+        return {"state": state, "word": looks.WORDS.get(word, ""), "user": "" if self.move_mode else self.user_line,
+                "body": body, "body_dim": body_dim, "move": self.move_mode}
+
+    def _redraw(self):
+        """Repaint the still parts (only on content change, never per animation frame)."""
+        if self.look is None:
+            self.look = looks.get(self._look_key())
+        self._last_ctx = self._ctx()
+        self.look.render(self._last_ctx, self.k)
+        self.size = self.look.size
+        self.canvas.configure(width=self.size[0], height=self.size[1])
+        self._present(0.0)
+
+    def _level(self):
+        if self.preview:                  # no real voice during a preview: fake a lively one
+            return 0.45 + 0.4 * abs(math.sin(self.clock() * 5.3) * math.cos(self.clock() * 2.1))
+        return self.level
+
+    def _present(self, phase):
+        """Put the current picture on screen: a layered window on Windows, else a canvas image."""
+        img = self.look.compose(phase, self._level() if phase else 0.0)
+        if img is None:
+            return
+        if self.layered:
+            try:
+                layered.update(self._hwnd(), img, self.look.alpha)
+                return
+            except Exception:
+                log.warning("smooth see-through panel unavailable, using a plain one", exc_info=True)
+                self.layered = False
+                try:
+                    self.root.attributes("-alpha", self.look.alpha)
+                except Exception:
+                    pass
+        from PIL import Image, ImageTk
+        flat = Image.new("RGBA", img.size, looks.rgba(looks.OUTSIDE))
+        flat.alpha_composite(img)
+        if self._photo is not None and (self._photo.width(), self._photo.height()) == img.size:
+            self._photo.paste(flat)
+        else:
+            self._photo = ImageTk.PhotoImage(flat, master=self.root)
+            self.canvas.delete("all")
+            self._img_item = self.canvas.create_image(0, 0, image=self._photo, anchor="nw")
+
+    def _hwnd(self):
+        import ctypes
+        hwnd = self.root.winfo_id()
+        return ctypes.windll.user32.GetParent(hwnd) or hwnd
 
     def _orb_frame(self, phase):
-        if self.glow is None:
+        if self.look is None or not self.look.animated:
             return
-        col = STATE_COLORS.get(self.orb, STATE_COLORS["idle"])
-        if self.orb == "speaking":
-            rr = self.r * (0.8 + 0.3 * self.level)
-        elif self.orb == "listening":
-            rr = self.r * (0.9 + 0.1 * math.sin(phase * 3))
-        elif self.orb == "thinking":
-            rr = self.r * (0.85 + 0.1 * math.sin(phase * 6))
-        else:
-            rr = self.r * 0.85
-        cx, cy, c = self.cx, self.cy, self.canvas
-        c.coords(self.ring, cx - rr, cy - rr, cx + rr, cy + rr)
-        g = rr + 5 + (4 * self.level if self.orb == "speaking" else 2)
-        c.coords(self.glow, cx - g, cy - g, cx + g, cy + g)
-        s = rr * 0.35
-        c.coords(self.core, cx - s, cy - s, cx + s, cy + s)
-        c.itemconfig(self.glow, outline=col)
-        c.itemconfig(self.ring, outline=col)
-        c.itemconfig(self.core, fill=col)
+        self._present(phase)
 
     def _start_anim(self):
-        if not self._anim and self.visible and self.orb != "idle" and self.glow is not None:
+        if not self._anim and self.visible and self.orb != "idle" and self.look is not None and self.look.animated:
             self._anim = True
             self._tick()
 
     def _tick(self):
         if self.root is None or not (self.visible and self.orb != "idle"):
             self._anim = False
-            if self.root is not None and self.visible and self.glow is not None:
+            if self.root is not None and self.visible:
                 self._orb_frame(0)
             return
         self._orb_frame(self.clock())
@@ -373,6 +437,7 @@ class Overlay:
             self.root.deiconify()
             self.root.update_idletasks()
             self._set_clickthrough()
+            self._present(0.0)
         if not self.hider.hold:
             self.hider.touch(len(self.reply))
         self.root.attributes("-topmost", True)
