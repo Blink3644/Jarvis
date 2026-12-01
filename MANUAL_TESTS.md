@@ -121,3 +121,12 @@ Runs on the CPU: no graphics card needed. The first use downloads about 115 MB, 
 2. Say: "Hey Jarvis, what time is it?" Expected: a reply in light Patois on screen. The first reply or two may still be in the normal British voice while the Jamaican voice downloads (up to a minute or two).
 3. After a minute, say: "Hey Jarvis, set a timer for 10 minutes." Expected: a Jamaican-accented voice answers, and the spoken words start within about 3 seconds of you finishing. Tell the owner which words were hard to understand.
 4. Settings: put Personality back to "Butler" and the voice back to "en-GB-RyanNeural", then Save. Expected: Jarvis sounds normal again.
+
+## 14. Hardware notes next to settings
+Added: 2026-12-01
+1. Open Settings > Voice. Expected: under "Use graphics card for speech" a grey line starts "Hardware:" and says it needs a DirectX 12 graphics card and that AMD, Intel and NVIDIA all work. Under the speech recognition model and the wake word, grey lines say no graphics card is needed.
+2. Settings > AI providers: add "Ollama (local)". Expected: its box has a grey "Hardware:" line saying it needs a strong graphics card (NVIDIA, or a supported AMD Radeon card).
+3. Settings > Integrations, OBS section. Expected: a grey "Hardware:" line about OBS's video encoder (NVIDIA NVENC, AMD AMF or Intel Quick Sync).
+4. Settings > About. Expected: a "What your PC needs" list.
+5. Type "graphics" in "Search settings". Expected: it finds the hardware lines and jumps to a page that has one.
+6. Check the lines fit in the window and aren't cut off.

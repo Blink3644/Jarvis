@@ -81,12 +81,53 @@ HELP_TEXTS = {
                  "real time, like a phone call. Needs a Google Gemini key. It uses more of your free "
                  "requests and works best with headphones. If it fails, Jarvis goes back to normal mode.",
     "stt_gpu": "Lets your graphics card turn your speech into text, using a bigger, more accurate model. "
-               "The first time downloads about 2 GB. Leave it off on a laptop or a weak graphics card. "
+               "Works with AMD, Intel and NVIDIA cards that support DirectX 12 (no CUDA needed), with about "
+               "2 GB of free video memory. The first time downloads about 2 GB. Leave it off on a laptop or a "
+               "weak graphics card. "
                "Restart Jarvis after changing it.",
     "virtual_mics": "Virtual inputs (like VB-Cable or Voicemeeter) are pretend microphones made by apps. "
                     "Only pick one if it carries just your own voice. If it also carries game, music or "
                     "Discord sound, Jarvis may hear itself or others and wake up by accident.",
 }
+
+
+# Hardware needs, shown in a "Hardware:" line right under each setting (and summed up on the About page).
+# Rule: any option that needs specific hardware (an AMD or NVIDIA card, or any graphics card) says so here,
+# in plain words, next to the setting. Options that run fine on any PC say that too, so nobody has to guess.
+# (The Jamaican voice note lives with that voice's own setting.)
+HARDWARE_NOTES = {
+    "stt_model": "Hardware: runs on your processor (CPU). No graphics card needed. small.en works the "
+                 "processor harder than base.en.",
+    "stt_gpu": "Hardware: needs a graphics card (GPU) that supports DirectX 12, with about 2 GB of free video "
+               "memory. AMD, Intel and NVIDIA cards all work (it uses DirectML, so NVIDIA's CUDA is not "
+               "needed). Without a suitable card Jarvis keeps using the normal processor speech.",
+    "wake_word": "Hardware: the wake word runs on your processor (CPU). No graphics card needed. "
+                 "Training a custom one also needs no graphics card: it runs on Google's computers.",
+    "live_mode": "Hardware: none. Live mode runs on Google's computers and needs a steady internet connection.",
+    "ollama": "Hardware: Ollama runs the AI on this PC, so it needs a strong PC. Best with a graphics card "
+              "with 8 GB or more of video memory: an NVIDIA card, or an AMD Radeon card that Ollama "
+              "supports (ollama.com lists which). Without one it runs on the processor and is very slow.",
+    "providers": "Hardware: online providers run on the company's own computers, so any PC works. The "
+                 "exceptions are Ollama (local), and an \"Other\" address on your own PC: those run the AI on "
+                 "this PC and need a strong graphics card.",
+    "theme": "Hardware: both looks run on any PC. The glowing orb uses a little processor time, no graphics card.",
+    "auto_look": "Hardware: any PC. Games in exclusive fullscreen give a black picture; use borderless or windowed.",
+    "listen": "Hardware: any speakers or headphones. Jarvis records what Windows plays, no Stereo Mix or extra "
+              "cable needed.",
+    "obs": "Hardware: any PC that runs OBS. OBS records with your graphics card's video encoder if it has one "
+           "(NVIDIA NVENC, AMD AMF or Intel Quick Sync, picked in OBS's Output settings). Without one it uses "
+           "the processor (x264), which can lower game frame rates.",
+}
+
+# One-line summary for the About page: (what, what it needs).
+HARDWARE_SUMMARY = [
+    ("Jarvis itself, wake word, normal speech recognition", "Any Windows 10/11 PC. No graphics card needed."),
+    ("Use graphics card for speech (Voice page)", "A DirectX 12 graphics card (AMD, Intel or NVIDIA) with ~2 GB "
+                                                 "free video memory."),
+    ("Ollama (local) on the AI providers page", "A strong graphics card (NVIDIA, or an AMD Radeon card Ollama "
+                                               "supports) with 8 GB+ video memory."),
+    ("OBS clips (Integrations page)", "Any PC; a graphics card's video encoder makes it lighter on games."),
+]
 
 
 # ---------------------------------------------------------------- pure logic
@@ -437,6 +478,12 @@ class SettingsWindow:
         b.pack(side="left", padx=6)
         return b
 
+    def _hw(self, parent, key):
+        """The grey "Hardware: ..." line for HARDWARE_NOTES[key]. Searchable, so "graphics" or "GPU" finds it."""
+        lab = self._label(parent, HARDWARE_NOTES[key], color="gray60")
+        self._index(HARDWARE_NOTES[key], lab)
+        return lab
+
     def _show_help(self, key):
         from tkinter import messagebox
         messagebox.showinfo("What does this mean?", HELP_TEXTS[key], parent=self.win)
@@ -522,6 +569,7 @@ class SettingsWindow:
         self._menu(p, "reply_mode", REPLY_LABELS, c["reply_mode"], "How Jarvis replies")
         self._menu(p, "startup_greeting", GREETING_LABELS, c["startup_greeting"], "Greeting at startup")
         self._menu(p, "theme", THEME_LABELS, c["theme"], "Look of the on-screen panel")
+        self._hw(p, "theme")
         self._check(p, "start_with_windows", c["start_with_windows"], "Start Jarvis when Windows starts")
         self._check(p, "morning_brief", c.get("morning_brief", False),
                     "Morning brief: say the Daily brief (weather, calendar) at this time each day")
@@ -564,6 +612,7 @@ class SettingsWindow:
                       state="normal" if self.h.get("clear_history") else "disabled").pack(anchor="w", padx=8, pady=4)
         self._index("Clear history", None)
         self._menu(p, "auto_look", AUTO_LOOK_LABELS, c["auto_look"], "Let Jarvis look at your screen", help="auto_look")
+        self._hw(p, "auto_look")
         self._label(p, 'Warning: "Always" sends whatever is on your screen to your AI service with every question.',
                     color="orange")
         self._label(p, "Never take a screenshot when the window name contains (separated by commas)")
@@ -586,6 +635,7 @@ class SettingsWindow:
         self._label(tab, "Jarvis asks the top provider first. When it runs out or fails, it moves down the "
                          "list, tells you once, and goes back up when the top one works again. Keys are kept "
                          "in Windows Credential Manager. The Gemini key is on the AI & usage page.", wrap=640)
+        self._hw(tab, "providers")
         add = ctk.CTkFrame(tab, fg_color="transparent")
         add.pack(fill="x", padx=8, pady=4)
         names = {p["name"]: k for k, p in providers.PRESETS.items()}
@@ -651,6 +701,9 @@ class SettingsWindow:
                 row["models"] = ctk.StringVar(value=", ".join(e.get("models") or []))
                 ctk.CTkLabel(box, text="Models to use, best first, separated by commas. Click Test key to see the names you can use.").pack(anchor="w", padx=6)
                 ctk.CTkEntry(box, textvariable=row["models"], width=420).pack(anchor="w", padx=6, pady=(0, 4))
+                if e.get("preset") == "ollama":
+                    ctk.CTkLabel(box, text=HARDWARE_NOTES["ollama"], text_color="gray60", anchor="w",
+                                 justify="left", wraplength=600).pack(anchor="w", padx=6)
                 row["status"] = ctk.CTkLabel(box, text="", wraplength=600, justify="left")
                 row["status"].pack(anchor="w", padx=6)
             else:
@@ -754,6 +807,7 @@ class SettingsWindow:
         ctk.CTkOptionMenu(p, variable=v, values=[DEFAULT_DEVICE, *outs]).pack(anchor="w", padx=8)
         self._check(p, "wake_enabled", c["wake_enabled"], "Wake word on")
         self._wake_picker(p)
+        self._hw(p, "wake_word")
         self._label(p, "Wake word sensitivity (low = strict, high = picks up more)")
         v = self._var("wake_sensitivity", float(c["wake_sensitivity"]), "float")
         row = self._row(p)
@@ -771,6 +825,7 @@ class SettingsWindow:
         self._entry(p, "live_model", c.get("live_model", "gemini-3.8-live"), "Live model name", width=220)
         self._entry(p, "live_idle_seconds", c.get("live_idle_seconds", 20),
                     "End the Live conversation after this many quiet seconds (saves quota)", width=80)
+        self._hw(p, "live_mode")
         self._label(p, "Voice (pick one, or type any edge-tts voice name). \"jamaican\" = Meta's Jamaican voice "
                        "on this PC (runs on the CPU, no graphics card needed; first use downloads ~115 MB; "
                        "best with the Jamaican personality)")
@@ -780,9 +835,11 @@ class SettingsWindow:
                        "first use downloads ~480 MB; restart Jarvis after changing)")
         v = self._var("stt_model", c.get("stt_model", "base.en"))
         ctk.CTkOptionMenu(p, variable=v, values=list(config.STT_MODELS)).pack(anchor="w", padx=8)
+        self._hw(p, "stt_model")
         self._check(p, "stt_gpu", c.get("stt_gpu", False),
                     "Use graphics card for speech (GPU; AMD, Intel or NVIDIA; restart Jarvis after changing)",
                     help="stt_gpu")
+        self._hw(p, "stt_gpu")
         self._check(p, "keep_debug_clips", c.get("keep_debug_clips", False),
                     "Keep my last 20 voice commands for tuning (saved on this PC only, "
                     "in the Jarvis data folder, debug_clips)")
@@ -877,6 +934,7 @@ class SettingsWindow:
                     color="gray60")
         self._entry(p, "listen_default_s", c["listen_default_s"], "Listening to PC audio: default seconds", width=80)
         self._entry(p, "listen_max_s", c["listen_max_s"], "Listening to PC audio: longest allowed seconds", width=80)
+        self._hw(p, "listen")
 
     # ---- notes
     def _notes(self, tab):
@@ -1148,6 +1206,7 @@ class SettingsWindow:
                        "Settings > Output > Replay Buffer > tick 'Enable Replay Buffer'; then Tools > WebSocket "
                        "Server Settings > tick 'Enable WebSocket server' and click 'Show Connect Info' for the "
                        "port and password.", color="gray60", wrap=640)
+        self._hw(p, "obs")
         self._entry(p, "obs_port", c.get("obs_port", 4455), "OBS WebSocket port", width=90)
         self.obs_status = self._label(p, "")
         row = ctk.CTkFrame(p, fg_color="transparent")
@@ -1385,6 +1444,9 @@ class SettingsWindow:
                          "with step-by-step instructions anyone can follow. Same as the \"?\" at the bottom left.")
         self.ctk.CTkButton(tab, text="Show tests to run", width=150,
                            command=self.show_manual_tests).pack(anchor="w", padx=8, pady=6)
+        self._label(tab, "What your PC needs", bold=True)
+        for what, needs in HARDWARE_SUMMARY:
+            self._label(tab, f"- {what}: {needs}", wrap=640)
         self._label(tab, "Updates", bold=True)
         self.upd_label = self._label(tab, "New versions come from the Jarvis page on GitHub. "
                                           "Nothing is installed until you click Update.")

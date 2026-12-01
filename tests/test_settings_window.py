@@ -241,3 +241,33 @@ def _all_widgets(w):
     for c in w.winfo_children():
         yield c
         yield from _all_widgets(c)
+
+
+def test_hardware_notes_name_the_hardware():
+    """Owner's rule: an option that needs specific hardware says which, next to the setting."""
+    notes = sw.HARDWARE_NOTES
+    for key, text in notes.items():
+        assert text.startswith("Hardware: "), key
+    for key in ("stt_gpu", "ollama"):                       # these need a graphics card: name the brands
+        assert "graphics card" in notes[key]
+        assert "AMD" in notes[key] and "NVIDIA" in notes[key], key
+    assert "CUDA is not" in notes["stt_gpu"]                 # owner's PC has an AMD card (no CUDA)
+    for key in ("stt_model", "wake_word", "theme"):         # run on any PC: say so
+        assert "no graphics card" in notes[key].lower(), key
+    assert len(sw.HARDWARE_SUMMARY) >= 3 and all(len(row) == 2 for row in sw.HARDWARE_SUMMARY)
+
+
+def test_hardware_notes_are_shown_and_searchable():
+    try:
+        win = sw.SettingsWindow(None, dict(config.DEFAULTS), {}, hidden=True)
+    except Exception as e:  # no display / Tk problem
+        pytest.skip(f"Tk unavailable: {e}")
+    try:
+        shown = {text for _, text in win.search_index}
+        for key in ("stt_gpu", "stt_model", "wake_word", "live_mode", "providers", "theme", "auto_look",
+                    "listen", "obs"):
+            assert sw.HARDWARE_NOTES[key] in shown, key
+        win.search_var.set("directx")
+        assert win.page == "Voice"
+    finally:
+        win.close()
