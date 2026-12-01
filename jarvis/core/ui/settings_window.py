@@ -185,7 +185,7 @@ def build_cfg(base: dict, form: dict) -> tuple[dict, list[str]]:
             cfg["live_idle_seconds"] = v
     for k in ("wake_enabled", "ptt_enabled", "stop_word_enabled", "start_with_windows", "live_mode", "smart_tools",
               "keep_debug_clips", "stt_gpu", "learn_about_me", "morning_brief", "calendar_headsup",
-              "calendar_enabled", "clickup_enabled"):
+              "calendar_enabled", "clickup_enabled", "clickup_headsup"):
         if k in f:
             cfg[k] = bool(f[k])
     if "morning_brief_time" in f:
@@ -199,6 +199,10 @@ def build_cfg(base: dict, form: dict) -> tuple[dict, list[str]]:
         v = _num(f["calendar_headsup_minutes"], "Heads-up minutes", 1, 120, int, errors)
         if v is not None:
             cfg["calendar_headsup_minutes"] = v
+    if "clickup_headsup_minutes" in f:
+        v = _num(f["clickup_headsup_minutes"], "ClickUp heads-up minutes", 1, 120, int, errors)
+        if v is not None:
+            cfg["clickup_headsup_minutes"] = v
     if "wake_model" in f:
         wm = str(f["wake_model"] or "").strip() or "hey_jarvis"
         if wm != "hey_jarvis" and (not wm.lower().endswith(".onnx") or "/" in wm or "\\" in wm):
@@ -1098,6 +1102,11 @@ class SettingsWindow:
 
         self._label(p, "ClickUp", bold=True)
         self._check(p, "clickup_enabled", c.get("clickup_enabled", False), "Use ClickUp")
+        self._check(p, "clickup_headsup", c.get("clickup_headsup", False),
+                    "Heads-up: Jarvis says when one of your tasks is almost due (only tasks with a due time; "
+                    "it only reads the name out)")
+        self._entry(p, "clickup_headsup_minutes", c.get("clickup_headsup_minutes", 30),
+                    "Minutes before the task is due", width=60)
         self.cu_status = self._label(p, "")
         row = ctk.CTkFrame(p, fg_color="transparent")
         row.pack(fill="x", padx=8, pady=4)

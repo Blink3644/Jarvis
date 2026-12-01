@@ -2,6 +2,8 @@
 
 - Calendar heads-up (cfg["calendar_headsup"]): says 'Heads up: "X" starts in 10 minutes.'
   Event titles are data only: they are spoken and shown, never sent to the AI or acted on.
+- ClickUp heads-up (cfg["clickup_headsup"]): says 'Heads up: ClickUp task "X" is due in 30 minutes.'
+  Only my open tasks that have a due time. Task names are data only, like event titles.
 - Morning brief (cfg["morning_brief"] at cfg["morning_brief_time"]): the same text as the
   'Daily brief' startup greeting, once a day.
 Timed reminders live in timers.py. This module adds no AI tools.
@@ -14,13 +16,13 @@ import time
 
 from jarvis.core import greeting, paths
 from jarvis.core.registry import Registry
-from jarvis.pc import google_calendar as gcal
+from jarvis.pc import clickup as cu, google_calendar as gcal
 from jarvis.pc.timers import parse_clock
 
 log = logging.getLogger(__name__)
 
 TICK_S = 30                 # how often the loop wakes
-CALENDAR_REFRESH_S = 300    # how often Google Calendar is asked (when heads-up is on)
+CALENDAR_REFRESH_S = 300    # how often Google Calendar / ClickUp is asked (when its heads-up is on)
 BRIEF_WINDOW_MIN = 60       # if Jarvis starts up to an hour after the brief time, still give it
 
 
@@ -35,15 +37,19 @@ def _default_brief(cfg, now):
 
 
 class Briefings:
-    def __init__(self, cfg, announce, now_fn=None, fetch_events=None, brief_fn=None, state_path=None):
+    def __init__(self, cfg, announce, now_fn=None, fetch_events=None, brief_fn=None, state_path=None,
+                 fetch_tasks=None):
         self.cfg = cfg
         self.announce = announce
         self.now_fn = now_fn or (lambda: dt.datetime.now().astimezone())
         self.fetch_events = fetch_events or (lambda now: gcal.upcoming(now))
+        self.fetch_tasks = fetch_tasks or (lambda now, minutes: cu.upcoming(self.cfg, now, minutes))
         self.brief_fn = brief_fn or _default_brief
         self.state_path = state_path or paths.data_dir() / "briefings.json"
         self.events: list[dict] = []
         self.fetched_at = 0.0
+        self.tasks: list[dict] = []
+        self.tasks_fetched_at = 0.0
         self.seen: set = set()
         self._stop = threading.Event()
 
@@ -64,7 +70,7 @@ class Briefings:
     def tick(self) -> list[str]:
         said = []
         now = self.now_fn()
-        for part in (self._morning, self._headsup):
+        for part in (self._morning, self._headsup, self._clickup_headsup):
             try:
                 said += part(now)
             except Exception:
@@ -99,17 +105,40 @@ class Briefings:
                 self.events = self.fetch_events(now)
             except Exception as e:
                 log.info("calendar heads-up fetch skipped: %s", type(e).__name__)
-        try:
-            lead = max(1, min(120, int(self.cfg.get("calendar_headsup_minutes", 10))))
-        except (TypeError, ValueError):
-            lead = 10
+        lead = self._lead("calendar_headsup_minutes", 10)
         out = []
         for ev, mins in gcal.due_headsups(self.events, now, lead, self.seen):
             self.seen.add(ev["key"])
             out.append(gcal.headsup_text(ev, mins))
-        if len(self.seen) > 500:
-            self.seen = {e["key"] for e in self.events}
+        self._trim_seen()
         return out
+
+    def _clickup_headsup(self, now) -> list[str]:
+        if not self.cfg.get("clickup_headsup") or not cu.available(self.cfg):
+            return []
+        lead = self._lead("clickup_headsup_minutes", 30)
+        if time.monotonic() - self.tasks_fetched_at >= CALENDAR_REFRESH_S or not self.tasks_fetched_at:
+            self.tasks_fetched_at = time.monotonic()
+            try:
+                self.tasks = self.fetch_tasks(now, lead)
+            except Exception as e:
+                log.info("ClickUp heads-up fetch skipped: %s", type(e).__name__)
+        out = []
+        for task, mins in gcal.due_headsups(self.tasks, now, lead, self.seen):
+            self.seen.add(task["key"])
+            out.append(cu.headsup_text(task, mins))
+        self._trim_seen()
+        return out
+
+    def _lead(self, key, default) -> int:
+        try:
+            return max(1, min(120, int(self.cfg.get(key, default))))
+        except (TypeError, ValueError):
+            return default
+
+    def _trim_seen(self):
+        if len(self.seen) > 500:
+            self.seen = {e["key"] for e in self.events + self.tasks}
 
     # ----- background loop -----
     def start(self):

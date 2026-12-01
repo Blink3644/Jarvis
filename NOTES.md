@@ -65,10 +65,14 @@
   a connected calendar; asks Google every 5 min (`google_calendar.upcoming`), timed events only, once per event.
   Titles go through `safe_title` (one line, no control chars, 80 chars) and are only spoken/shown via
   `registry.announce`, never sent to the AI.
+- ClickUp heads-up (`clickup_headsup`, `clickup_headsup_minutes` 1-120, default 30; Settings > Integrations under
+  ClickUp): needs ClickUp set up (`clickup.available`); asks every 5 min (`clickup.upcoming`: my open tasks with
+  `due_date_gt`/`due_date_lt`), skips tasks with `due_date_time: false` (date only), once per task+due date (keys
+  `cu|id|due`, same `seen` set). Names go through `safe_title`; spoken/shown only, never sent to the AI.
 - Morning brief (`morning_brief`, `morning_brief_time` "HH:MM"): reuses the startup Daily brief text
   (`ui/app.brief_sources` + `greeting.daily_brief`); once a day, within an hour after the time; last date in
   `%APPDATA%/Jarvis/briefings.json` so a restart doesn't repeat it.
-- Not yet checked on a real PC: spoken timing, the two settings rows, heads-up with a real Google Calendar.
+- Not yet checked on a real PC: spoken timing, the settings rows, heads-up with a real Google Calendar or ClickUp.
 
 ## Safety rules (2026-11-17) — `jarvis/core/registry.py`, `tests/test_safety.py`
 - `Tool.side_effect` (default True), `Tool.brings_data`, `Tool.gate`. `registry.tainted` is set when a data tool runs or an auto-look screenshot is attached; then side-effect tools need confirm_action in a later turn.

@@ -6,7 +6,8 @@ API checked 2026-11-17 against developer.clickup.com/reference (v2):
   GET  /team/{id}/space           -> {"spaces": [...]}
   GET  /space/{id}/folder         -> {"folders": [{"lists": [...]}]}
   GET  /space/{id}/list           -> {"lists": [...]}             (lists not in a folder)
-  GET  /team/{id}/task            ?assignees[]&order_by=due_date&subtasks&due_date_lt (ms) -> {"tasks": [...]}
+  GET  /team/{id}/task            ?assignees[]&order_by=due_date&subtasks&due_date_gt&due_date_lt (ms) -> {"tasks": [...]}
+                                  (open tasks only unless include_closed; due_date is a ms string or null)
   POST /list/{id}/task            {name, description, due_date (ms), due_date_time}
 Header: Authorization: <token>
 """
@@ -222,6 +223,34 @@ def make_tools(cfg, client_fn=None, clock=None):
         return f"In ClickUp you have {n} task{'s' if n != 1 else ''} due today or overdue: {names}."
 
     return list_clickup_tasks, create_clickup_task, brief
+
+
+# ---------- heads-up before tasks are due (opt-in: cfg["clickup_headsup"]) ----------
+def upcoming(cfg, now: dt.datetime, minutes: int, client=None) -> list[dict]:
+    """My open tasks due in the next `minutes`: [{'key', 'title', 'start' (aware due time)}].
+    Same shape as google_calendar.upcoming so briefings can reuse due_headsups. Tasks whose due
+    date has no time of day (due_date_time false) are skipped: "due in 10 minutes" would be wrong."""
+    from jarvis.pc.google_calendar import safe_title
+    c = client or Client(get_token())
+    now = now.astimezone() if now.tzinfo is None else now
+    params = {"order_by": "due_date", "subtasks": "true", "page": 0,
+              "assignees[]": str(c.user().get("id", "")),
+              "due_date_gt": to_ms(now), "due_date_lt": to_ms(now + dt.timedelta(minutes=minutes + 5))}
+    out = []
+    for t in c.tasks(cfg["clickup_team_id"], params)[:50]:
+        if not t.get("due_date") or t.get("due_date_time") is False:
+            continue
+        try:
+            due = dt.datetime.fromtimestamp(int(t["due_date"]) / 1000, tz=dt.timezone.utc)
+        except (TypeError, ValueError):
+            continue
+        out.append({"key": f"cu|{t.get('id', '')}|{t['due_date']}", "title": safe_title(t.get("name")),
+                    "start": due})
+    return out
+
+
+def headsup_text(task: dict, minutes: int) -> str:
+    return f'Heads up: ClickUp task "{task["title"]}" is due in {minutes} minute{"s" if minutes != 1 else ""}.'
 
 
 def find_list(lists: list[dict], name: str):
