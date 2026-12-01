@@ -113,3 +113,93 @@ def test_windows_uses_the_smooth_see_through_window():
         ov.stop()
         time.sleep(0.2)
     assert not ov.failed and layered.available()
+
+
+@pytest.mark.parametrize("key", sorted(looks.LOOKS))
+def test_orb_on_the_right_mirrors_the_layout(key):
+    left, right = looks.get(key), looks.get(key, right=True)
+    a, b = left.render(ctx("speaking")), right.render(ctx("speaking"))
+    assert a.size == b.size
+    for phase in (0.0, 0.5, 2.0):
+        assert right.compose(phase, 0.7).size == b.size
+    if key == "waveform":                      # its bars span the whole width: nothing to move
+        return
+    assert a.tobytes() != b.tobytes()
+    if left.sprite_boxes():                    # the orb (first moving part) moves to the right half
+        mid = lambda box: (box[0] + box[2]) / 2
+        assert mid(left.sprite_boxes()[0]) < left.width / 2 < mid(right.sprite_boxes()[0])
+
+
+def test_width_is_clamped_per_look():
+    for key, cls in looks.LOOKS.items():
+        normal = cls.width
+        assert looks.get(key).width == normal
+        assert looks.get(key, width=normal * 5).width == pytest.approx(normal * cls.MAX_W)
+        assert looks.get(key, width=10).width == pytest.approx(normal * cls.MIN_W)
+        wide = looks.get(key, width=normal * 1.4)
+        assert wide.render(ctx("speaking")).size[0] == round(normal * 1.4)
+        # a wider panel fits more words per line, so a long reply is not taller
+        long = ctx("speaking", body="word " * 80)
+        assert wide.render(long).size[1] <= looks.get(key).render(long).size[1]
+
+
+def test_spinning_parts_never_jump():
+    look = looks.get("orbit")
+    look.spin("ring", 40, 0.0)
+    prev, t = look.spin("ring", 40, 0.02), 0.02
+    for speed in (300, 300, 300, 10, 10, 150):        # state changes: idle -> speaking -> thinking ...
+        for _ in range(10):
+            t += 0.02
+            ang = look.spin("ring", speed, t)
+            step = (ang - prev) % 360
+            assert step < 0.02 * 300 + 0.01             # never more than the fastest speed allows
+            prev = ang
+
+
+def test_overlay_uses_saved_width_and_orb_side():
+    ov = overlay.Overlay({"theme": "neon", "orb_side": "right", "overlay_widths": {"neon": 500}}, offscreen=True)
+    look = ov._make_look()
+    assert isinstance(look, looks.Neon) and look.right and look.width == 500
+    ov.cfg.update(orb_side="left", overlay_widths={"orbit": 600})
+    look = ov._make_look()
+    assert not look.right and look.width == looks.Neon.width          # the width saved for another look
+    ov.cfg["overlay_widths"] = "junk"                                   # a hand-edited config never crashes
+    assert ov._make_look().width == looks.Neon.width
+    ov.preview = ("orbit", 0, "right")                                  # Settings previews the unsaved side
+    assert ov._make_look().right
+
+
+class _Ev:
+    def __init__(self, x, x_root, y_root=300):
+        self.x, self.x_root, self.y_root = x, x_root, y_root
+
+
+def test_resize_in_move_mode_saves_width():
+    saved = []
+    ov = overlay.Overlay({"theme": "minimal", "overlay_hide_s": 60}, offscreen=True,
+                         on_moved=lambda x, y: saved.append((x, y)))
+    if not ov.start(timeout=5):
+        pytest.skip("Tk unavailable")
+    try:
+        ov.set_move_mode(True)
+        time.sleep(0.4)
+        done = []
+
+        def drag():
+            w0, k = ov.size[0], ov.k
+            assert ov._edge(2) == "l" and ov._edge(w0 - 2) == "r" and ov._edge(w0 // 2) is None
+            x0 = ov.root.winfo_x() + w0 - 3
+            ov._press(_Ev(w0 - 3, x0))
+            ov._motion(_Ev(0, x0 + int(60 * k)))
+            ov._release(_Ev(0, x0 + int(120 * k)))
+            done.append((w0, ov.size[0]))
+        ov.call(drag)
+        time.sleep(0.6)
+        (w0, w1), = done
+        assert w1 > w0
+        assert ov.cfg["overlay_widths"]["minimal"] == round(ov.look.width) > looks.Minimal.width
+        assert saved                                       # the app saves config.json from on_moved
+    finally:
+        ov.stop()
+        time.sleep(0.2)
+    assert not ov.failed

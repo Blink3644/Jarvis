@@ -24,7 +24,9 @@ PREVIEW_TEXT = ("Good evening, sir. This is how I'll look when I talk to you. "
                 "Pick the look you like and press Save.")
 STATUS_TO_ORB = {"idle": "idle", "listen": "listening", "ptt": "listening", "followup": "listening",
                  "followup_heard": "thinking", "busy": "thinking", "mic_lost": "idle"}
-MOVE_HINT = "Drag me where you want me. Double-click or right-click me when you're done."
+MOVE_HINT = ("Drag me where you want me, or drag my left or right edge to make me wider or narrower. "
+             "Double-click or right-click me when you're done.")
+EDGE = 12                             # px from the left/right side that grab the edge to resize (move mode)
 STATUS_LABEL = {"listen": "Go ahead, I'm listening.", "ptt": "Go ahead, I'm listening.",
                 "followup": "Still listening...", "busy": "Working on it...", "mic_lost": "Microphone missing"}
 
@@ -107,6 +109,10 @@ class Overlay:
         self.hider = AutoHide(cfg.get("overlay_hide_s", 8), clock)
         self._anim = False
         self._drag = None
+        self._smooth_level = 0.0
+        self._frame_ms = 20
+        self._resize = None                 # (edge "l"/"r", press x, start width px, start window x) while resizing
+        self._resize_due = None
 
     # ---------- public, thread-safe ----------
     def start(self, timeout=5):
@@ -151,9 +157,10 @@ class Overlay:
     def set_theme(self, name):
         self._put("theme", name)
 
-    def preview_look(self, name):
-        """Show a look for a few seconds with sample text (Settings' Preview button). Saves nothing."""
-        self._put("preview", name)
+    def preview_look(self, name, side=None):
+        """Show a look for a few seconds with sample text (Settings' Preview button). Saves nothing.
+        side ("left"/"right") previews the orb on that side; None keeps the saved side."""
+        self._put("preview", name, side)
 
     # ---------- Tk thread ----------
     def _run(self):
@@ -170,6 +177,7 @@ class Overlay:
             self.canvas.bind("<ButtonRelease-1>", self._release)
             self.canvas.bind("<Double-Button-1>", self._finish_move)
             self.canvas.bind("<ButtonPress-3>", self._finish_move)
+            self.canvas.bind("<Motion>", self._hover)
             try:
                 self.k = max(1.0, min(3.0, self.root.winfo_fpixels("1i") / 96.0))
             except Exception:
@@ -198,8 +206,21 @@ class Overlay:
         key = self.cfg.get("theme", "hud")
         return key if key in looks.LOOKS else "hud"
 
+    def _make_look(self, width=None):
+        """The chosen look at the user's saved width for it, with the orb on the chosen side."""
+        key = self._look_key()
+        if width is None:
+            widths = self.cfg.get("overlay_widths")
+            width = widths.get(key) if isinstance(widths, dict) else None
+        try:
+            width = float(width) if width else None
+        except (TypeError, ValueError):
+            width = None
+        side = (self.preview[2] if self.preview and len(self.preview) > 2 else None) or self.cfg.get("orb_side")
+        return looks.get(key, width, side == "right")
+
     def _apply_theme(self):
-        self.look = looks.get(self._look_key())
+        self.look = self._make_look()
         self.canvas.configure(bg=looks.OUTSIDE)
         if not self.layered:                  # the layered window carries its own see-through
             try:
@@ -277,10 +298,10 @@ class Overlay:
             self._apply_theme()
             self._place()
         elif kind == "preview":
-            self._start_preview(job[1])
+            self._start_preview(job[1], job[2] if len(job) > 2 else None)
 
-    def _start_preview(self, key):
-        self.preview = (key if key in looks.LOOKS else "hud", self.clock() + PREVIEW_S)
+    def _start_preview(self, key, side=None):
+        self.preview = (key if key in looks.LOOKS else "hud", self.clock() + PREVIEW_S, side)
         self._saved_text = (self.user_line, self.reply, self.speaking, self.orb)
         self.user_line, self.reply = "what do you look like?", PREVIEW_TEXT
         self.speaking, self.orb = True, "speaking"
@@ -335,21 +356,25 @@ class Overlay:
     def _redraw(self):
         """Repaint the still parts (only on content change, never per animation frame)."""
         if self.look is None:
-            self.look = looks.get(self._look_key())
+            self.look = self._make_look()
         self._last_ctx = self._ctx()
         self.look.render(self._last_ctx, self.k)
         self.size = self.look.size
         self.canvas.configure(width=self.size[0], height=self.size[1])
-        self._present(0.0)
+        self._present(self.clock())
 
     def _level(self):
         if self.preview:                  # no real voice during a preview: fake a lively one
-            return 0.45 + 0.4 * abs(math.sin(self.clock() * 5.3) * math.cos(self.clock() * 2.1))
-        return self.level
+            target = 0.45 + 0.4 * abs(math.sin(self.clock() * 5.3) * math.cos(self.clock() * 2.1))
+        else:
+            target = self.level
+        # ease toward the newest level, so voice meters glide instead of jumping between audio chunks
+        self._smooth_level += (target - self._smooth_level) * (0.45 if target > self._smooth_level else 0.2)
+        return self._smooth_level
 
     def _present(self, phase):
         """Put the current picture on screen: a layered window on Windows, else a canvas image."""
-        img = self.look.compose(phase, self._level() if phase else 0.0)
+        img = self.look.compose(phase, self._level())
         if img is None:
             return
         if self.layered:
@@ -392,10 +417,14 @@ class Overlay:
         if self.root is None or not (self.visible and self.orb != "idle"):
             self._anim = False
             if self.root is not None and self.visible:
-                self._orb_frame(0)
+                self._orb_frame(self.clock())
             return
+        start = time.perf_counter()
         self._orb_frame(self.clock())
-        self.root.after(33, self._tick)
+        cost = (time.perf_counter() - start) * 1000
+        # about 50 frames a second while drawing is cheap; drop toward 30 if this PC is busy (games)
+        self._frame_ms = 20 if cost < 8 else 33
+        self.root.after(max(1, int(self._frame_ms - cost)), self._tick)
 
     def _pos(self):
         if self.offscreen:
@@ -423,7 +452,7 @@ class Overlay:
 
     def _place(self):
         w, h = self.size
-        if self._drag:                    # mid-drag: only resize, don't snap back to the old saved spot
+        if self._drag or self._resize:    # mid-drag: only resize, don't snap back to the old saved spot
             self.root.geometry(f"{w}x{h}")
             return
         x, y = self._pos()
@@ -437,7 +466,7 @@ class Overlay:
             self.root.deiconify()
             self.root.update_idletasks()
             self._set_clickthrough()
-            self._present(0.0)
+            self._present(self.clock())
         if not self.hider.hold:
             self.hider.touch(len(self.reply))
         self.root.attributes("-topmost", True)
@@ -458,19 +487,61 @@ class Overlay:
         except Exception:
             log.debug("click-through unavailable", exc_info=True)
 
-    # ---- dragging (move mode only; otherwise the window is click-through) ----
+    # ---- dragging and resizing (move mode only; otherwise the window is click-through) ----
+    def _edge(self, x):
+        """'l' or 'r' when x (px inside the panel) is on a side edge that resizes it, else None."""
+        grab = EDGE * self.k
+        if x <= grab:
+            return "l"
+        if x >= self.size[0] - grab:
+            return "r"
+        return None
+
+    def _hover(self, e):
+        if not self.move_mode or self._drag or self._resize:
+            return
+        try:
+            self.canvas.configure(cursor="sb_h_double_arrow" if self._edge(e.x) else "fleur")
+        except Exception:
+            pass
+
     def _press(self, e):
-        if self.move_mode:
+        if not self.move_mode:
+            return
+        edge = self._edge(e.x)
+        if edge:
+            self._resize = (edge, e.x_root, self.size[0], self.root.winfo_x())
+        else:
             self._drag = (e.x_root - self.root.winfo_x(), e.y_root - self.root.winfo_y())
 
     def _motion(self, e):
-        if self.move_mode and self._drag:
+        if self.move_mode and self._resize:
+            self._resize_to(e.x_root)
+        elif self.move_mode and self._drag:
             self.root.geometry(f"+{e.x_root - self._drag[0]}+{e.y_root - self._drag[1]}")
+
+    def _resize_to(self, x_root, final=False):
+        """Change the width while an edge is dragged. The opposite edge stays where it is."""
+        edge, x0, w0, left0 = self._resize
+        dx = x_root - x0
+        want = (w0 + dx if edge == "r" else w0 - dx) / self.k
+        look = self._make_look(want)                      # the look clamps the width to what it allows
+        if abs(look.width - self.look.width) < 1 and not final:
+            return
+        now = time.perf_counter()
+        if not final and self._resize_due and now < self._resize_due:
+            return                                        # re-render at most ~40 times a second
+        self._resize_due = now + 0.025
+        self.look = look
+        self._redraw()
+        w, h = self.size
+        x = left0 + w0 - w if edge == "l" else left0
+        self.root.geometry(f"{w}x{h}+{x}+{self.root.winfo_y()}")
 
     def _finish_move(self, e=None):
         if not self.move_mode:
             return
-        self._drag = None
+        self._drag = self._resize = None
         self._set_move(False)
         if self.on_move_done:
             try:
@@ -479,6 +550,14 @@ class Overlay:
                 log.exception("on_move_done failed")
 
     def _release(self, e):
+        if self.move_mode and self._resize:
+            self._resize_to(e.x_root, final=True)
+            self._resize = None
+            widths = self.cfg.get("overlay_widths")
+            widths = dict(widths) if isinstance(widths, dict) else {}
+            widths[self._look_key()] = round(self.look.width)   # each look remembers its own width
+            self.cfg["overlay_widths"] = widths
+            self._drag = (0, 0)                                 # fall through: save the (maybe moved) spot too
         if self.move_mode and self._drag:
             self._drag = None
             x, y = self.root.winfo_x(), self.root.winfo_y()
