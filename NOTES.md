@@ -185,6 +185,34 @@
   Owner's real test (2026-11-18): base.en heard all 15 real commands exactly after this fix. Remaining problems were
   behaviour (Spotify volume, playlists, repeated confirm), not hearing. small.en: too slow, no better.
 
+## Jamaican voice research (2026-11-30, branch claude/voice-options-jamaican-rnfmmu) — nothing built into Jarvis yet
+- Owner wants more voice engines (Microsoft, Gemini, ElevenLabs, local) and a good Jamaican voice + "Jamaican"
+  personality (tone only). Owner's PC has an AMD GPU (DirectML, no CUDA). Plan: engine switch with fallback
+  chosen engine -> edge-tts -> pyttsx3.
+- No Jamaican voice in edge-tts (47 English voices, 14 locales, checked live), Piper (31 English) or Kokoro.
+- **Picked voice ("version 3, steadier")**: `docs/voice_research/jamaican_recipe.py` (verified to run). Meta MMS
+  `facebook/mms-tts-jam` (CC-BY-NC-4.0: credit, non-commercial; fine for the free zip) with noise_scale 0.4 /
+  noise_scale_duration 0.5 -> Chatterbox voice conversion (MIT) onto a 2-semitone-lower MMS "voice sample".
+  Speed on a 4-core cloud CPU: MMS ~0.1 s per s of speech; re-voice ~0.6x real time (fixed cost per call, so
+  longer text is relatively faster). Needs a speed test on the owner's PC; Chatterbox needs PyTorch.
+- ONNX options found: MMS Jamaican as ONNX `Phoonnx/vits-jam-mms-graphemes` (114 MB; inputs x, x_length,
+  noise_scale, length_scale, noise_scale_w; char ids in its config.json; not yet compared with the original),
+  so step 1 can run on onnxruntime (already a dependency). Chatterbox ONNX: `onnx-community/chatterbox-ONNX`,
+  `ResembleAI/chatterbox-turbo-ONNX` (DirectML candidates for step 3, not tested).
+- Owner rejected: Chatterbox/Turbo cloning of Speech Accent Archive speakers (accent too light), Turbo with Patois
+  spelling (rambles: 18-37 s audio for 5-18 s text), Parler-TTS, plain pitch shifts (librosa, Praat
+  "Change gender", Rubber Band on the speech itself: "robotic"), Chatterbox TTS reading Patois with the picked
+  voice as sample (clearer, but "old version is better").
+- **Text style** matters as much as the voice. MMS only takes lowercase a-z, space, ' and -, in the phonetic
+  spelling of its Bible training data. Owner wants it "a little" lighter than full Patois, e.g.
+  `wa gwaan bas mi a jarvis yu waan mi fi help yu wid somting tudeh` /
+  `mi kan opn yu aap dem chek di wedda an set taima fi yu` / `jos aks mi enitaim an mi wi du it kwik kwik`
+  (keep "kwik kwik", "aks"; "help" not "elp", "somting" not "sopm").
+- **Open problem: clarity.** Modern words the Bible data lacks get garbled (Whisper small.en heard "redi nou" as
+  "already know", "spelin" as "scale in"/"Berlin", "taima" as "time a", "aap pan" as "up by"). Speaking slower
+  (speaking_rate 0.8-0.87) did not help. Next idea: a per-word respelling list for tech words, and telling the AI
+  to prefer simple words; check each with Whisper.
+
 ## Multiple AI providers (2026-11-17)
 - `core/providers.py`: adapters behind `generate(key, model, system, contents, tools) -> list[types.Part]`
   and `list_models(key)`. History stays in google-genai `types.Content`; adapters convert it.
