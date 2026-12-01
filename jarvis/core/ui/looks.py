@@ -187,15 +187,17 @@ class ArcReactor(Look):
 
 
 class HoloGlass(Look):
-    key, width, alpha = "glass", 420, 0.93
+    """A glass card: outer glow, glossy sheen on the top half, a bright rim and a bubbly glowing orb."""
+    key, width, alpha = "glass", 428, 0.94
     bg, fg, dim = "#0a2231", "#ffffff", "#86bccd"
-    R = 18
-    CX, CY, OR = 40, 42, 16
+    R, G = 18, 8                      # corner radius, room for the outer glow
+    TOP, BOTTOM, SHEEN = "#17506b", "#06151f", "#4fb0d0"
+    CX, CY, OR = 48, 50, 16
 
     def draw(self, c, ctx):
-        w, col, R = self.width, self.color(ctx), self.R
-        tx = 74
-        c.create_text(tx, 14, text="Jarvis", anchor="nw", fill="#e8fbff", font=(UI, 12, "bold"), tags="name")
+        w, col, R, G = self.width, self.color(ctx), self.R, self.G
+        tx = 82
+        c.create_text(tx, G + 14, text="Jarvis", anchor="nw", fill="#e8fbff", font=(UI, 12, "bold"), tags="name")
         if ctx["word"]:
             nb = c.bbox("name")
             t = c.create_text(nb[2] + 18, (nb[1] + nb[3]) // 2, text=ctx["word"].lower(), anchor="w",
@@ -204,24 +206,39 @@ class HoloGlass(Look):
             pill = rrect(c, pb[0] - 9, pb[1] - 2, pb[2] + 9, pb[3] + 2, 8, fill=mix(col, self.bg, 0.65),
                          outline="")
             c.tag_raise(t, pill)
-        bottom = self.text_column(c, tx, 42, w - tx - 20, ctx)
-        h = max(bottom + 30, 96)
+        bottom = self.text_column(c, tx, G + 42, w - tx - G - 20, ctx)
+        h = max(bottom + 30 + G, 112)
+        x0, y0, x1, y1 = G, G, w - 1 - G, h - 1 - G
+        ch = y1 - y0
         back = []
-        for y in range(0, h, 2):                       # vertical gradient clipped to the rounded shape
-            dy = min(y, h - 1 - y)
+        for k, t in enumerate((0.9, 0.8, 0.68, 0.55)):  # outer glow, fading out from the rim
+            d = G - 1 - k * 2
+            back.append(rrect(c, x0 - d, y0 - d, x1 + d, y1 + d, R + d, fill="",
+                              outline=mix("#4fe0ff", OUTSIDE, t), width=2))
+        for i in range(0, ch, 2):                       # glass: gradient plus a sheen on the top half
+            dy = min(i, ch - 1 - i)
             inset = R - math.sqrt(max(R * R - (R - dy) ** 2, 0)) if dy < R else 0
-            back.append(c.create_line(inset, y, w - inset, y, fill=mix("#134159", "#06151f", y / h), width=2))
+            f = i / ch
+            colr = mix(self.TOP, self.BOTTOM, f)
+            if f < 0.45:                                # glossy band, strongest just under the rim
+                colr = mix(colr, self.SHEEN, 0.55 * (1 - f / 0.45) ** 1.4)
+            elif f < 0.5:                               # crisp edge where the gloss ends
+                colr = mix(colr, self.BOTTOM, 0.25)
+            back.append(c.create_line(x0 + inset, y0 + i, x1 - inset, y0 + i, fill=colr, width=2))
         edge = self.accent if ctx["move"] else "#4fe0ff"
-        back.append(rrect(c, 3, 3, w - 4, h - 4, R - 2, fill="", outline=mix("#4fe0ff", "#0a2231", 0.6)))
-        back.append(rrect(c, 1, 1, w - 2, h - 2, R, fill="", outline=edge, width=2 if ctx["move"] else 1))
-        back.append(c.create_line(R, 3, w - R, 3, fill="#8beeff"))
+        back.append(rrect(c, x0 + 2, y0 + 2, x1 - 2, y1 - 2, R - 2, fill="", outline=mix("#4fe0ff", self.bg, 0.55)))
+        back.append(rrect(c, x0, y0, x1, y1, R, fill="", outline=edge, width=2))
+        back.append(c.create_line(x0 + R, y0 + 3, x1 - R, y0 + 3, fill="#b5f6ff"))     # top highlight
+        back.append(c.create_line(x0 + R + 30, y0 + 5, x0 + 160, y0 + 5, fill="#7fe3fb"))
         for it in reversed(back):
             c.tag_lower(it)
         cx, cy, r = self.CX, self.CY, self.OR
-        self.items = {"halo": [c.create_oval(0, 0, 0, 0, outline=mix(col, self.bg, t), width=2,
-                                             tags="halo") for t in (0.75, 0.55, 0.35)]}
-        c.create_oval(cx - r, cy - r, cx + r, cy + r, fill=mix(col, "#ffffff", 0.55), outline="")
-        c.create_oval(cx - r + 5, cy - r + 4, cx - 2, cy - 3, fill="#e8fbff", outline="")
+        self.items = {"halo": [c.create_oval(0, 0, 0, 0, fill=mix(col, self.TOP, t), outline="")
+                               for t in (0.85, 0.7, 0.5)]}
+        c.create_oval(cx - r, cy - r, cx + r, cy + r, fill=mix(col, "#ffffff", 0.5), outline="")
+        c.create_oval(cx - r + 3, cy - r + 3, cx + r - 3, cy + r - 3, fill=mix(col, "#ffffff", 0.7), outline="")
+        c.create_oval(cx - r + 5, cy - r + 4, cx - 2, cy - 3, fill="#f2fdff", outline="")   # bubble shine
+        c.create_oval(cx + 4, cy + 6, cx + 8, cy + 10, fill="#e0faff", outline="")
         self.items["bars"] = [c.create_line(0, 0, 0, 0, fill=col, width=3, capstyle="round")
                               for _ in range(8)]
         self._h = h
@@ -231,14 +248,14 @@ class HoloGlass(Look):
     def frame(self, c, ctx, phase, level):
         cx, cy, r, st = self.CX, self.CY, self.OR, ctx["state"]
         pulse = level * 5 if st == "speaking" else (1.5 + 1.5 * math.sin(phase * 4)) if st != "idle" else 1
-        for k, it in enumerate(self.items["halo"]):
-            g = r + 3 + k * 2.5 + pulse
+        for k, it in enumerate(self.items["halo"]):     # widest (faintest) first, so brighter rings sit on top
+            g = r + 10 - k * 3.5 + pulse
             c.coords(it, cx - g, cy - g, cx + g, cy + g)
-        y = self._h - 18
+        y = self._h - self.G - 18
         for i, it in enumerate(self.items["bars"]):
             v = level * wave(i, phase) if st == "speaking" else 0.12
             hh = 2 + 10 * v
-            x = 22 + i * 7
+            x = self.G + 22 + i * 7
             c.coords(it, x, y - hh / 2, x, y + hh / 2)
 
 
