@@ -1,0 +1,26 @@
+name: Jarvis feedback
+description: A bug, an idea or anything else about Jarvis. The "Send feedback" button in Jarvis fills this in for you.
+title: "[Feedback] "
+labels: ["feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks! Please don't paste API keys, passwords or other private details here. This page is public: anyone on the internet can read it.
+  - type: textarea
+    id: details
+    attributes:
+      label: What happened, or what would you like?
+      description: For a bug, say what you did, what you expected and what happened instead.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Jarvis and Windows version
+  - type: textarea
+    id: log
+    attributes:
+      label: Last lines of the log (optional)
+      description: Jarvis cleans these first (keys, emails and your Windows user name are hidden).
+      render: text

@@ -131,3 +131,13 @@ Added: 2026-12-01
 4. Settings > About. Expected: a "What your PC needs" list.
 5. Type "graphics" in "Search settings". Expected: it finds the hardware lines and jumps to a page that has one.
 6. Check the lines fit in the window and aren't cut off.
+
+## 15. Send feedback button
+Added: 2026-12-01
+No graphics card needed. For step 4 you need a free GitHub account (github.com/signup).
+1. Open Settings and click "Send feedback" at the bottom left. Expected: a "Send feedback" window opens with a Type list, a text box, and the last lines of the log in a box below.
+2. Read the log box. Expected: no API keys, no email addresses and not your Windows user name (it shows [YOU] instead). Tell the owner if you see anything private.
+3. Click "Open on GitHub" with the text box empty. Expected: it says "Write a few words first." and nothing opens.
+4. Type "This is a test of the feedback button, please close it" and click "Open on GitHub". Expected: your browser opens a new issue on the Jarvis page with the title, your words, the Jarvis and Windows version and the log lines filled in. Press "Create" (or Submit). Expected: the issue has the "feedback" label.
+5. Back in the window, untick "Include the last lines of the log" and click "Copy". Paste into Notepad. Expected: your words and the version line, with no log lines.
+6. Right-click the Jarvis tray icon. Expected: a "Send feedback..." item, which opens the same window.
