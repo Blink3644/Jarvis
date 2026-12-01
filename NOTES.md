@@ -221,8 +221,9 @@
   length_scale 1.0. Ids: blank 0 between and around each char. 16 kHz output resampled to 24 kHz.
   Input names are read from the session (x/x_length/noise_scale/length_scale/noise_scale_w, or Piper-style
   input/input_lengths/scales); the log line "Jamaican voice loaded; inputs ..." shows them.
-- `to_mms_text`: lowercase, numbers to Patois number words, `RESPELL` dict (English word -> MMS spelling),
-  q->k, x->ks, drops anything outside a-z space ' -. The tuning thread owns RESPELL's contents.
+- `to_mms_text`: lowercase, numbers to Patois number words, `RESPELL` dict (English word, or a Patois spelling
+  the model garbles, -> MMS spelling), q->k, x->ks, drops anything outside a-z space ' -. A tuple value means
+  "take turns" (`_TURNS`, one itertools.cycle per word). "timer's" is looked up as "timer".
 - Speaker: while the model downloads, or if it fails, edge-tts Ryan speaks. Live mode keeps Gemini's own voice.
   A failed download is retried at most every 10 min; a model file that won't load sets `broken` (normal voice
   until restart). Credit + CC BY-NC (non-commercial) note in README "Credits and licences".
@@ -237,8 +238,17 @@
   Parler-TTS, plain pitch shifts ("robotic"), Chatterbox TTS reading Patois ("old version is better").
 - Text style: "a little" lighter than full Patois, e.g. `wa gwaan bas mi a jarvis yu waan mi fi help yu wid
   somting tudeh` / `jos aks mi enitaim an mi wi du it kwik kwik` (keep "kwik kwik", "aks", "help", "somting").
-- Open problem: clarity of modern words the Bible training data lacks ("redi nou", "spelin", "taima", "aap
-  pan" misheard by Whisper). Slower speaking did not help. Fix in progress: per-word respelling list.
+- Clarity (2026-12-01): tuned by the owner's ear in 3 rounds of A/B clips made with the live ONNX voice (not
+  Chatterbox). Speech-to-text scores are NOT used to judge: they favour robotic voices. Picks, now in RESPELL:
+  timer taim-a, ready now reddi nau, app/application ap-li-kie-shan, forty fuorti, minutes minits,
+  settings setinz peij, update ap-deit, alarm alaam; kept: kompyuuta, volyum, myuuzik, pan yu.
+  Take turns: remember memba/rimemba/ri-mem-ba, screenshot skriin-shot/skriin pikcha.
+  A dash inside a long word ("taim-a", "ap-li-kie-shan") tends to help. Phrasing matters too: "di myuuzik a
+  plie nou" / "mi staat di myuuzik" were clearer than "mi a plie di myuuzik". Still weak: "skriinshat"
+  ("shat"), "wan nyuu" (new).
+- How clips were made: the model is too big to copy to the cloud, so short scripts ran on the owner's PC in
+  `dist\voice_research\` (gitignored), importing `jamaican.py` unchanged. Each clip = options 1-3, with 1-3
+  beeps before each option.
 
 ## Multiple AI providers (2026-11-17)
 - `core/providers.py`: adapters behind `generate(key, model, system, contents, tools) -> list[types.Part]`

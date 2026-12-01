@@ -10,7 +10,21 @@ from jarvis.core.voice import speaker as sp
 def test_to_mms_text_keeps_only_model_alphabet():
     t = jm.to_mms_text("Wa gwaan, bas! The timer's set for 10 minutes (50%).")
     assert set(t) <= set(jm.CHAR_IDS)
-    assert t == "wa gwaan bas di timer's set fi ten minit fifti pasent"
+    assert t == "wa gwaan bas di taim-a set fi ten minits fifti pasent"
+
+
+def test_spellings_tuned_by_ear():
+    assert jm.to_mms_text("Your pizza is ready now") == "yu pizza a reddi nau"
+    assert jm.to_mms_text("mi kyaan fain dat aap pan yu kompyuuta") == \
+        "mi kyaan fain dat ap-li-kie-shan pan yu kompyuuta"
+    assert jm.to_mms_text("Volume set to 40, update ready") == "volyum set tu fuorti ap-deit reddi"
+
+
+def test_tuple_spellings_take_turns():
+    jm._TURNS.clear()
+    said = [jm.to_mms_text("remember") for _ in range(4)]
+    assert said == ["memba", "rimemba", "ri-mem-ba", "memba"]
+    assert set(jm.to_mms_text("screenshot") + " " + jm.to_mms_text("screenshot")) <= set(jm.CHAR_IDS)
 
 
 def test_numbers_and_letters_the_model_lacks():

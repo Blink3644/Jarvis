@@ -9,6 +9,8 @@ and the `rubberband` command-line tool (apt install rubberband-cli / rubberband.
 
 Lines are Jamaican Creole in the phonetic spelling Meta's model was trained on: lowercase a-z, spaces,
 ' and - only (no digits or punctuation). See NOTES.md "Jamaican voice research" for the spelling style.
+Words the model garbles have tested spellings in RESPELL in jarvis/core/voice/jamaican.py (tuned by ear
+2026-12-01); live Jarvis uses only step 1 below, as ONNX.
 
 Pipeline:
   1. Meta MMS Jamaican (facebook/mms-tts-jam, CC-BY-NC-4.0) speaks the lines, with less random wobble
