@@ -181,3 +181,112 @@ def test_settings_build_cfg():
     assert cfg["morning_brief_time"] == "07:30" and cfg["calendar_headsup_minutes"] == 15
     _, errs = build_cfg(base, {"morning_brief_time": "breakfast", "calendar_headsup_minutes": "500"})
     assert len(errs) == 2
+
+
+# ---------- ClickUp heads-up ----------
+from jarvis.pc import clickup as cu     # noqa: E402
+
+
+def _task(key, minutes, title="Send report"):
+    return {"key": key, "title": title, "start": CNOW + dt.timedelta(minutes=minutes)}
+
+
+class FakeTasks:
+    def __init__(self, tasks=None):
+        self.calls, self.tasks = [], tasks if tasks is not None else [_task("cu|t1", 25)]
+
+    def __call__(self, now, minutes):
+        self.calls.append(minutes)
+        return self.tasks
+
+
+def _cu_briefings(cfg, now, tmp_path, fetch):
+    said = []
+    b = briefings.Briefings(cfg, said.append, now_fn=lambda: now[0], fetch_events=FakeCal(),
+                            fetch_tasks=fetch, brief_fn=lambda c, n: "", state_path=tmp_path / "b.json")
+    return b, said
+
+
+def test_clickup_headsup_once_and_only_when_on(tmp_path, monkeypatch):
+    monkeypatch.setattr(cu, "available", lambda cfg: True)
+    cfg = dict(config.DEFAULTS, clickup_enabled=True)
+    assert cfg["clickup_headsup"] is False and cfg["clickup_headsup_minutes"] == 30
+    fetch = FakeTasks()
+    b, said = _cu_briefings(cfg, [CNOW], tmp_path, fetch)
+    assert b.tick() == [] and fetch.calls == []                    # off by default
+    cfg["clickup_headsup"] = True
+    b.tick()
+    b.tick()
+    assert said == ['Heads up: ClickUp task "Send report" is due in 25 minutes.']
+    assert fetch.calls == [30]                                     # asked once (5-minute refresh)
+    cfg["clickup_headsup_minutes"] = 10
+    b2, said2 = _cu_briefings(cfg, [CNOW], tmp_path, FakeTasks())
+    b2.tick()
+    assert said2 == []                                             # 25 min away, lead is 10
+
+
+def test_clickup_headsup_needs_clickup_set_up(tmp_path, monkeypatch):
+    monkeypatch.setattr(cu, "available", lambda cfg: False)
+    cfg = dict(config.DEFAULTS, clickup_headsup=True)
+    fetch = FakeTasks()
+    b, _ = _cu_briefings(cfg, [CNOW], tmp_path, fetch)
+    assert b.tick() == [] and fetch.calls == []
+
+
+def test_clickup_fetch_error_is_quiet(tmp_path, monkeypatch):
+    monkeypatch.setattr(cu, "available", lambda cfg: True)
+    cfg = dict(config.DEFAULTS, clickup_headsup=True)
+
+    def boom(now, minutes):
+        raise cu.ClickUpError("ClickUp gave an error.")
+    b, said = _cu_briefings(cfg, [CNOW], tmp_path, boom)
+    assert b.tick() == [] and said == []
+
+
+def test_calendar_and_clickup_together(tmp_path, monkeypatch):
+    monkeypatch.setattr(cu, "available", lambda cfg: True)
+    monkeypatch.setattr(gcal, "is_connected", lambda: True)
+    cfg = dict(config.DEFAULTS, calendar_enabled=True, calendar_headsup=True, clickup_headsup=True)
+    b, said = _cu_briefings(cfg, [CNOW], tmp_path, FakeTasks())
+    b.tick()
+    assert said == ['Heads up: "Standup" starts in 8 minutes.',
+                    'Heads up: ClickUp task "Send report" is due in 25 minutes.']
+
+
+class FakeClient:
+    def __init__(self, tasks):
+        self._tasks, self.params = tasks, None
+
+    def user(self):
+        return {"id": 42}
+
+    def tasks(self, team_id, params):
+        self.params = params
+        return self._tasks
+
+
+def test_clickup_upcoming_parses_tasks():
+    due = lambda m: str(int((CNOW + dt.timedelta(minutes=m)).timestamp() * 1000))   # noqa: E731
+    c = FakeClient([
+        {"id": "a", "name": "Send report", "due_date": due(20), "due_date_time": True},
+        {"id": "b", "name": "Date only", "due_date": due(15), "due_date_time": False},   # no time: skipped
+        {"id": "c", "name": "No date", "due_date": None},
+        {"id": "d", "name": "Bad\nname \"x\"", "due_date": due(5)},                       # field missing: kept
+        {"id": "e", "name": "Broken", "due_date": "soon"},
+    ])
+    out = cu.upcoming({"clickup_team_id": "9"}, CNOW, 30, client=c)
+    assert [t["key"] for t in out] == [f"cu|a|{due(20)}", f"cu|d|{due(5)}"]
+    assert out[0]["start"] == CNOW + dt.timedelta(minutes=20)
+    assert "\n" not in out[1]["title"] and '"' not in out[1]["title"]
+    p = c.params
+    assert p["assignees[]"] == "42" and p["due_date_gt"] == cu.to_ms(CNOW)
+    assert p["due_date_lt"] == cu.to_ms(CNOW + dt.timedelta(minutes=35))
+    got = [(t["key"][:4], m) for t, m in gcal.due_headsups(out, CNOW, 30, set())]
+    assert got == [("cu|a", 20), ("cu|d", 5)]
+
+
+def test_settings_clickup_headsup():
+    cfg, errs = build_cfg(dict(config.DEFAULTS), {"clickup_headsup": 1, "clickup_headsup_minutes": "45"})
+    assert not errs and cfg["clickup_headsup"] is True and cfg["clickup_headsup_minutes"] == 45
+    _, errs = build_cfg(dict(config.DEFAULTS), {"clickup_headsup_minutes": "0"})
+    assert len(errs) == 1

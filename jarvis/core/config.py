@@ -77,6 +77,8 @@ DEFAULTS = {
     "clickup_team_id": "",
     "clickup_list_id": "",            # default list for new tasks
     "clickup_list_name": "",
+    "clickup_headsup": False,         # opt-in: say "Heads up" before my ClickUp tasks are due (names are data only)
+    "clickup_headsup_minutes": 30,
     "spotify_client_id": "",          # empty = use the built-in Client ID
     # ---- "clip that": OBS Replay Buffer via OBS's WebSocket server (password in keyring) ----
     "obs_port": 4455,
