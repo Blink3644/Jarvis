@@ -132,7 +132,7 @@ Added: 2026-12-01
 5. Type "graphics" in "Search settings". Expected: it finds the hardware lines and jumps to a page that has one.
 6. Check the lines fit in the window and aren't cut off.
 
-## 15. Pop-up looks
+## 16. Pop-up looks
 Added: 2026-12-01
 1. Open Settings > General. Click the "Look of the on-screen panel" list. Expected: 7 looks: Arc Reactor (glowing orb), Holo Glass, Tactical, Waveform, Orbit, Neon, Minimal.
 2. Pick each look in turn and click "Preview" under the list. Expected: the pop-up shows that look for about 6 seconds with a sample answer and moving parts, then goes away. Nothing is saved yet.
