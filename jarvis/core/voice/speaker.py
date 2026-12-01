@@ -2,6 +2,7 @@
 
 Online: edge-tts (Microsoft neural voices, default en-GB-RyanNeural).
 Offline / edge-tts failing: pyttsx3 (Windows' built-in voices).
+Voice "jamaican": Meta's MMS Jamaican model on this PC (jamaican.py), normal voice as fallback.
 Sentences are synthesised on one thread and played on another, so the next sentence is
 being prepared while the current one plays. interrupt() stops everything at once.
 """
@@ -19,7 +20,7 @@ import time
 import numpy as np
 import sounddevice as sd
 
-from . import devices
+from . import devices, jamaican
 
 log = logging.getLogger(__name__)
 OUT_RATE = 24000
@@ -78,12 +79,15 @@ class Speaker:
         self.offline_until = 0.0
         self.first_audio_at = 0.0
         self._speaking = False
+        self._jamaican = None             # loaded on first use (jamaican.py)
         threading.Thread(target=self._synth_loop, name="tts-synth", daemon=True).start()
         threading.Thread(target=self._play_loop, name="tts-play", daemon=True).start()
         threading.Thread(target=self._warm_up, name="tts-warm", daemon=True).start()
 
     def _warm_up(self):
         """The first online request is slow (~1.4 s); do one silently at startup."""
+        if self._jamaican_voice() is None and self.cfg.get("tts_voice") == jamaican.VOICE_ID:
+            log.info("Jamaican voice not ready yet (downloading); the normal voice speaks until then")
         try:
             asyncio.run(self._edge("Ready."))
         except Exception:
@@ -153,7 +157,27 @@ class Speaker:
     OFFLINE_SECONDS = 30    # then retry the online voice after this long
     OFFLINE_TIMEOUT = 20    # the offline voice may never block longer than this
 
+    def _jamaican_voice(self):
+        """The Jamaican voice if it's picked and ready (else None: the normal voice speaks)."""
+        if self.cfg.get("tts_voice") != jamaican.VOICE_ID:
+            return None
+        if self._jamaican is None:
+            self._jamaican = jamaican.JamaicanVoice()
+        try:
+            return self._jamaican if self._jamaican.ready() else None
+        except Exception:
+            log.warning("Jamaican voice failed to load; using the normal voice", exc_info=True)
+            return None
+
     def synth(self, text: str) -> np.ndarray:
+        jv = self._jamaican_voice()
+        if jv is not None:
+            try:
+                pcm = jv.synth(text, OUT_RATE)
+                if len(pcm):
+                    return pcm
+            except Exception:
+                log.warning("Jamaican voice failed for %r; using the normal voice", text[:60], exc_info=True)
         if time.monotonic() >= self.offline_until:
             err = None
             for attempt in range(self.EDGE_TRIES):
@@ -174,7 +198,10 @@ class Speaker:
 
     async def _edge(self, text: str) -> bytes:
         import edge_tts
-        com = edge_tts.Communicate(text, self.cfg.get("tts_voice") or "en-GB-RyanNeural",
+        voice = self.cfg.get("tts_voice") or "en-GB-RyanNeural"
+        if voice == jamaican.VOICE_ID:
+            voice = "en-GB-RyanNeural"    # while the Jamaican model downloads, or if it fails
+        com = edge_tts.Communicate(text, voice,
                                    connect_timeout=4, receive_timeout=10)
         out = bytearray()
         async for ch in com.stream():

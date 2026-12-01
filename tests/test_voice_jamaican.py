@@ -1,0 +1,120 @@
+"""Jamaican voice: text front end, model input, speaker fallback. No model download in tests."""
+import numpy as np
+import pytest
+
+from jarvis.core import greeting, personality
+from jarvis.core.voice import jamaican as jm
+from jarvis.core.voice import speaker as sp
+
+
+def test_to_mms_text_keeps_only_model_alphabet():
+    t = jm.to_mms_text("Wa gwaan, bas! The timer's set for 10 minutes (50%).")
+    assert set(t) <= set(jm.CHAR_IDS)
+    assert t == "wa gwaan bas di timer's set fi ten minit fifti pasent"
+
+
+def test_numbers_and_letters_the_model_lacks():
+    assert jm.to_mms_text("21") == "twenti wan"
+    assert jm.to_mms_text("105") == "wan onjred an faiv"
+    assert jm.to_mms_text("2500") == "tuu tousan faiv onjred"
+    assert jm.to_mms_text("22.5") == "twenti tuu point faiv"
+    assert jm.to_mms_text("quiz box") == "kuiz boks"
+    assert jm.to_mms_text("```**") == ""
+
+
+def test_owner_picked_spellings_pass_through():
+    line = "jos aks mi enitaim an mi wi du it kwik kwik"
+    assert jm.to_mms_text(line) == line
+
+
+def test_encode_puts_blanks_around_every_char():
+    assert jm.encode("ab") == [0, 2, 0, 18, 0]
+    assert jm.encode("a?") == [0, 2, 0]
+
+
+class _Inp:
+    def __init__(self, name, shape, type_="tensor(float)"):
+        self.name, self.shape, self.type = name, shape, type_
+
+
+class _FakeSession:
+    def __init__(self, inputs):
+        self.inputs, self.feeds = inputs, None
+
+    def get_inputs(self):
+        return self.inputs
+
+    def run(self, _out, feeds):
+        self.feeds = feeds
+        return [np.sin(np.linspace(0, 100, 16000, dtype=np.float32))[None, None, :]]
+
+
+@pytest.mark.parametrize("inputs", [
+    [_Inp("x", [1, "T"], "tensor(int64)"), _Inp("x_length", [1], "tensor(int64)"),
+     _Inp("noise_scale", [1]), _Inp("length_scale", [1]), _Inp("noise_scale_w", [1])],
+    [_Inp("input", [1, "T"], "tensor(int64)"), _Inp("input_lengths", [1], "tensor(int64)"),
+     _Inp("scales", [3])],
+])
+def test_synth_feeds_steady_settings_and_resamples(inputs):
+    v = jm.JamaicanVoice()
+    v.session = _FakeSession(inputs)
+    pcm = v.synth("wa gwaan", 24000)
+    assert pcm.dtype == np.int16 and len(pcm) == 24000          # 1 s at 16 kHz -> 1 s at 24 kHz
+    f = v.session.feeds
+    ids = f[inputs[0].name]
+    assert ids.dtype == np.int64 and ids.shape == (1, len(jm.encode("wa gwaan")))
+    assert f[inputs[1].name].tolist() == [ids.shape[1]]
+    if "scales" in f:
+        assert f["scales"].tolist() == pytest.approx([0.4, 1.0, 0.5])
+    else:
+        assert f["noise_scale"][0] == pytest.approx(0.4) and f["noise_scale_w"][0] == pytest.approx(0.5)
+
+
+def test_not_downloaded_starts_download_once(monkeypatch, tmp_path):
+    monkeypatch.setattr(jm, "model_dir", lambda: tmp_path)
+    started = []
+    monkeypatch.setattr(jm.threading, "Thread",
+                        lambda **k: type("T", (), {"start": lambda s: started.append(k["name"])})())
+    v = jm.JamaicanVoice()
+    assert not v.ready()
+    v._downloading = True
+    assert not v.ready()
+    assert started == ["jamaican-download"]
+
+
+@pytest.fixture
+def spk(monkeypatch):
+    with monkeypatch.context() as m:
+        m.setattr(sp.threading, "Thread", lambda *a, **k: type("T", (), {"start": lambda s: None})())
+        s = sp.Speaker({"tts_voice": "jamaican"})
+    monkeypatch.setattr(sp, "decode", lambda b: np.frombuffer(b, dtype=np.int16))
+    return s
+
+
+def test_speaker_uses_jamaican_voice_when_ready(spk):
+    class V:
+        def ready(self): return True
+        def synth(self, text, rate): return np.ones(10, dtype=np.int16)
+    spk._jamaican = V()
+    assert len(spk.synth("wa gwaan")) == 10
+
+
+def test_speaker_falls_back_to_ryan_while_downloading(spk):
+    class V:
+        def ready(self): return False
+    spk._jamaican = V()
+    voices = []
+
+    async def fake_edge(text):
+        voices.append(text)
+        return np.ones(5, dtype=np.int16).tobytes()
+    spk._edge = fake_edge
+    assert len(spk.synth("hello")) == 5 and voices == ["hello"]
+
+
+def test_jamaican_personality():
+    cfg = {"personality": "jamaican", "user_title": "sir"}
+    assert "Patois" in personality.system_prompt(cfg) and '"bas"' in personality.system_prompt(cfg)
+    assert personality.sign_off(cfg, "thanks jarvis") == "nuh problem!"
+    import datetime
+    assert greeting.greeting(cfg, datetime.datetime(2026, 1, 1, 9)).startswith("maanin")

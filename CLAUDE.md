@@ -34,7 +34,8 @@ The release is a zip for friends, Windows only. The code lives at github.com/Bli
 3. **Test what you can yourself.** Run code, unit tests, and scripts on this PC. Ask the user only for things you can't do, like speaking into the mic, listening to output, or launching Minecraft.
 4. **Verify, don't guess.** Check current library APIs, Gemini model names, and file formats (map mods, quest files) against real docs or real files before coding against them.
 5. **Plain language.** The user is not a programmer, so keep explanations short and give exact click/type steps.
-6. **Unit tests** for every parser (recipes, tags, SNBT, NBT, waypoint files, launcher arguments), using small sample files in `tests/fixtures/`.
+6. **Say what hardware an option needs.** Any setting or feature that needs specific hardware (any graphics card, or only AMD / only NVIDIA, a lot of RAM, etc.) says so right next to it in the settings window and in `MANUAL_TESTS.md`/README. Options that run on any PC can say "no graphics card needed" when people might wonder.
+7. **Unit tests** for every parser (recipes, tags, SNBT, NBT, waypoint files, launcher arguments), using small sample files in `tests/fixtures/`.
 
 ## Team workflow (GitHub)
 1. **Never push to `main`.** Start each task on its own branch (`git switch -c <short-name>` off an up-to-date `main`). When it works and the tests pass, push the branch and open a pull request (`gh pr create`, or give the developer the GitHub link). Write the PR description in plain language: what changed, how it was tested, and what still needs testing on a real PC. The owner, or another developer, reviews and merges it.

@@ -111,3 +111,11 @@ You need: an OpenAI or Anthropic API key. Groq is already confirmed.
 Added: 2026-12-01
 1. Open Settings and click the "?" at the bottom left, next to "Tests to run". Expected: a window "Tests to run on a real PC" opens with bold headings and numbered steps, and you can scroll it.
 2. Settings > About > "Show tests to run". Expected: the same window opens.
+
+## 13. Jamaican Jarvis
+Added: 2026-12-01
+Runs on the CPU: no graphics card needed. The first use downloads about 115 MB, so be online.
+1. Settings > Personality: pick "Jamaican (light Patois)". In the voice list pick "jamaican". Click Save.
+2. Say: "Hey Jarvis, what time is it?" Expected: a reply in light Patois on screen. The first reply or two may still be in the normal British voice while the Jamaican voice downloads (up to a minute or two).
+3. After a minute, say: "Hey Jarvis, set a timer for 10 minutes." Expected: a Jamaican-accented voice answers, and the spoken words start within about 3 seconds of you finishing. Tell the owner which words were hard to understand.
+4. Settings: put Personality back to "Butler" and the voice back to "en-GB-RyanNeural", then Save. Expected: Jarvis sounds normal again.

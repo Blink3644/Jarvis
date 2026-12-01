@@ -19,7 +19,7 @@ DEFAULTS = {
     # models). Keys live in Windows Credential Manager, never here. Daily limits for other
     # providers are keyed "<provider id>/<model>".
     "providers": [{"id": "gemini", "kind": "gemini", "name": "Google Gemini", "enabled": True}],
-    "personality": "butler",          # butler | casual | direct
+    "personality": "butler",          # butler | casual | direct | jamaican
     "user_title": "sir",
     "reply_mode": "both",             # spoken | text | both (used from Stage A2)
     "history_mode": "session",        # session | log | remember
@@ -89,7 +89,7 @@ DEFAULTS = {
     "spoken_sentence_limit_placeholder": None,       # reply mode "both": speak this many sentences, rest on screen (0 = all)
 }
 
-PERSONALITIES = ("butler", "casual", "direct")
+PERSONALITIES = ("butler", "casual", "direct", "jamaican")
 HISTORY_MODES = ("session", "log", "remember")
 REPLY_MODES = ("spoken", "text", "both")
 STT_MODELS = ("base.en", "small.en")
