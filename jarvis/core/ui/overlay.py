@@ -107,6 +107,8 @@ class Overlay:
         self.hider = AutoHide(cfg.get("overlay_hide_s", 8), clock)
         self._anim = False
         self._drag = None
+        self._smooth_level = 0.0
+        self._frame_ms = 20
 
     # ---------- public, thread-safe ----------
     def start(self, timeout=5):
@@ -340,16 +342,20 @@ class Overlay:
         self.look.render(self._last_ctx, self.k)
         self.size = self.look.size
         self.canvas.configure(width=self.size[0], height=self.size[1])
-        self._present(0.0)
+        self._present(self.clock())
 
     def _level(self):
         if self.preview:                  # no real voice during a preview: fake a lively one
-            return 0.45 + 0.4 * abs(math.sin(self.clock() * 5.3) * math.cos(self.clock() * 2.1))
-        return self.level
+            target = 0.45 + 0.4 * abs(math.sin(self.clock() * 5.3) * math.cos(self.clock() * 2.1))
+        else:
+            target = self.level
+        # ease toward the newest level, so voice meters glide instead of jumping between audio chunks
+        self._smooth_level += (target - self._smooth_level) * (0.45 if target > self._smooth_level else 0.2)
+        return self._smooth_level
 
     def _present(self, phase):
         """Put the current picture on screen: a layered window on Windows, else a canvas image."""
-        img = self.look.compose(phase, self._level() if phase else 0.0)
+        img = self.look.compose(phase, self._level())
         if img is None:
             return
         if self.layered:
@@ -392,10 +398,14 @@ class Overlay:
         if self.root is None or not (self.visible and self.orb != "idle"):
             self._anim = False
             if self.root is not None and self.visible:
-                self._orb_frame(0)
+                self._orb_frame(self.clock())
             return
+        start = time.perf_counter()
         self._orb_frame(self.clock())
-        self.root.after(33, self._tick)
+        cost = (time.perf_counter() - start) * 1000
+        # about 50 frames a second while drawing is cheap; drop toward 30 if this PC is busy (games)
+        self._frame_ms = 20 if cost < 8 else 33
+        self.root.after(max(1, int(self._frame_ms - cost)), self._tick)
 
     def _pos(self):
         if self.offscreen:
@@ -437,7 +447,7 @@ class Overlay:
             self.root.deiconify()
             self.root.update_idletasks()
             self._set_clickthrough()
-            self._present(0.0)
+            self._present(self.clock())
         if not self.hider.hold:
             self.hider.touch(len(self.reply))
         self.root.attributes("-topmost", True)

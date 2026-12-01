@@ -77,9 +77,27 @@ def wrap(text, f, maxw):
     return lines
 
 
-def wave(i, phase, speed=9.0):
+def wave(i, phase, speed=6.0):
     """A lively 0..1 value per bar/tick, so a voice meter doesn't move in lockstep."""
     return 0.5 + 0.5 * math.sin(i * 1.9 + phase * speed) * math.cos(i * 0.7 - phase * speed * 0.6)
+
+
+@functools.lru_cache(maxsize=512)
+def _soft_mask(r, blur, ring, strength20):
+    """Blurred white disc/ring of radius r (supersampled px). strength20 = strength * 20."""
+    pad = 3 * blur + ring + 2
+    size = 2 * (r + pad) + 1
+    m = Image.new("L", (size, size), 0)
+    c = size // 2
+    if ring:
+        ImageDraw.Draw(m).ellipse((c - r, c - r, c + r, c + r), outline=255, width=ring)
+    else:
+        ImageDraw.Draw(m).ellipse((c - r, c - r, c + r, c + r), fill=255)
+    if blur:
+        m = m.filter(ImageFilter.GaussianBlur(blur))
+    if strength20 != 20:
+        m = m.point(lambda v: min(255, v * strength20 // 20))
+    return m
 
 
 class Pen:
@@ -135,6 +153,21 @@ class Pen:
         layer.putalpha(m)
         self.im.alpha_composite(layer)
 
+    def soft(self, cx, cy, r, color, blur, strength=1.0, ring=0.0):
+        """A blurred disc (or ring) glow. The blurred shape is cached, so moving glows stay cheap."""
+        m = _soft_mask(round(r * self.s), round(blur * self.s), round(ring * self.s), round(strength * 20))
+        half = m.size[0] // 2
+        x, y = round((cx - self.ox) * self.s) - half, round((cy - self.oy) * self.s) - half
+        # clip to this pen's image
+        sx0, sy0 = max(0, -x), max(0, -y)
+        sx1, sy1 = min(m.size[0], self.im.size[0] - x), min(m.size[1], self.im.size[1] - y)
+        if sx1 <= sx0 or sy1 <= sy0:
+            return
+        part = m.crop((sx0, sy0, sx1, sy1))
+        layer = Image.new("RGBA", part.size, rgba(color))
+        layer.putalpha(part)
+        self.im.alpha_composite(layer, (x + sx0, y + sy0))
+
     def gradient(self, box, r, top, bottom, sheen=None, sheen_to=0.45, sheen_amt=0.55):
         """Rounded box filled with a top-to-bottom gradient, optionally with a glossy sheen on top."""
         x0, y0, x1, y1 = self.P(*box)
@@ -179,6 +212,17 @@ class Look:
         self.h = 0
         self.texts = []
         self.rules = []
+        self._spin = {}
+
+    def spin(self, name, speed, phase):
+        """Angle (degrees) of a turning part. Integrated over time, and the speed eases toward its new
+        value, so a change of state never makes a ring jump."""
+        st = self._spin.setdefault(name, [0.0, 0.0, phase])
+        dt = min(max(phase - st[2], 0.0), 0.1)
+        st[2] = phase
+        st[1] += (speed - st[1]) * min(1.0, dt * 3.0)
+        st[0] = (st[0] + st[1] * dt) % 360.0
+        return st[0]
 
     def color(self, ctx):
         return STATE_COLORS.get(ctx["state"], self.accent) if ctx["state"] != "idle" else self.accent
@@ -309,12 +353,13 @@ class ArcReactor(Look):
             r1 = R + 4
             p.line((cx + r1 * math.cos(t), cy + r1 * math.sin(t), cx + (r1 + ln) * math.cos(t),
                     cy + (r1 + ln) * math.sin(t)), col, 1.6 if i % 3 == 0 else 1)
-        spin = {"speaking": 70, "thinking": 160, "listening": 40}.get(st, 0)
+        speed = {"speaking": 45, "thinking": 90, "listening": 25}.get(st, 0)
+        a, b = self.spin("outer", speed, phase), self.spin("inner", -speed * 1.3, phase)
         for kk in range(3):
-            p.arc(cx, cy, R, 20 + 120 * kk + phase * spin, 80, col, 3)
-            p.arc(cx, cy, R - 9, 80 + 120 * kk - phase * spin * 1.4, 60, self.accent, 2)
+            p.arc(cx, cy, R, 20 + 120 * kk + a, 80, col, 3)
+            p.arc(cx, cy, R - 9, 80 + 120 * kk + b, 60, self.accent, 2)
         s = 9 + (4 * level if st == "speaking" else 1.5 * math.sin(phase * 3) if st != "idle" else 0)
-        p.glow(lambda pen, d: pen.circle(cx, cy, s + 3, fill=255, d=d), "#c8f4ff", 4, 1.0)
+        p.soft(cx, cy, s + 3, "#c8f4ff", 4)
         p.circle(cx, cy, s, fill="#c8f4ff")
         p.circle(cx, cy, 5, fill="#ffffff")
 
@@ -364,7 +409,7 @@ class HoloGlass(Look):
         if box[1] < self.CY < box[3]:              # the orb
             cx, cy, r = self.CX, self.CY, self.OR
             pulse = level * 5 if st == "speaking" else (1.5 + 1.5 * math.sin(phase * 4)) if st != "idle" else 1
-            p.glow(lambda pen, d: pen.circle(cx, cy, r + 2 + pulse, fill=255, d=d), col, 5 + pulse * 0.6, 1.3)
+            p.soft(cx, cy, r + 2 + pulse, col, 5, 1.3)
             p.circle(cx, cy, r, fill=mix(col, "#ffffff", 0.55))
             p.circle(cx + 1, cy + 1.5, r - 3, fill=mix(col, "#ffffff", 0.72))
             p.d.ellipse(p.P(cx - r + 5, cy - r + 4, cx - 2, cy - 3), fill="#f2fdff")   # bubble shine
@@ -383,11 +428,9 @@ class HoloGlass(Look):
                 v = base * 0.3
             hs.append(3.5 + 15 * min(v, 1.0))
 
-        def shapes(pen, d):
-            for i, hh in enumerate(hs):
-                x = x0 + 6 + i * 8
-                d.rounded_rectangle(pen.P(x - 1.8, cy - hh / 2, x + 1.8, cy + hh / 2), radius=1.8 * pen.s, fill=255)
-        p.glow(shapes, col, 2.5, 1.2)
+        for i, hh in enumerate(hs):                # soft halo behind each bar (cheap, no blur per frame)
+            p.bar(x0 + 6 + i * 8, cy, hh + 4, 7, rgba(col, 45))
+            p.bar(x0 + 6 + i * 8, cy, hh + 2, 5.2, rgba(col, 70))
         for i, hh in enumerate(hs):
             p.bar(x0 + 6 + i * 8, cy, hh, 3.6, mix(col, "#ffffff", 0.25))
 
@@ -455,7 +498,7 @@ class Tactical(Look):
         if box[0] < cx < box[2] and box[1] < cy < box[3]:
             r = 13 + (4 * level if st == "speaking" else 1.5 * math.sin(phase * 4) if st != "idle" else 0)
             p.polygon(self._hex(cx, cy, 22), outline=mix(col, "#ffffff", 0.3), width=2)
-            p.glow(lambda pen, d: pen.polygon(self._hex(cx, cy, r), fill=255, d=d), col, 3, 0.9)
+            p.soft(cx, cy, r, col, 3, 0.9)
             p.polygon(self._hex(cx, cy, r), fill=col)
         elif box[1] > self.h - 20:                 # segment meter
             lit = round(level * 10) if st == "speaking" else (int(phase * 8) % 11 if st == "thinking" else 0)
@@ -509,10 +552,15 @@ class Waveform(Look):
         self.history = self.history[1:] + [level if st == "speaking" else 0.0]
         cy = self.BAND / 2 + 1
         bw = (self.width - 32) / n
+        half = n / 2
         for i in range(n):
-            shape = 1 - abs(i - n / 2) / (n / 1.5)             # taller in the middle
-            if st == "speaking":
-                v = self.history[(i * 7) % n] * (0.4 + 0.6 * wave(i, phase)) * shape * 1.6
+            shape = 1 - abs(i - half) / (n / 1.5)             # taller in the middle
+            if st == "speaking":                # newest voice level in the middle, rippling outwards
+                age = abs(i + 0.5 - half) / half * (len(self.history) - 1) * 0.5
+                lo = int(age)
+                f = age - lo
+                h_now = self.history[-1 - lo] * (1 - f) + self.history[-2 - lo] * f
+                v = h_now * (0.55 + 0.45 * wave(i, phase, 4.0)) * shape * 1.7
             elif st == "listening":
                 v = 0.25 * (0.5 + 0.5 * math.sin(phase * 5 - i * 0.3)) * shape
             elif st == "thinking":
@@ -562,20 +610,23 @@ class Orbit(Look):
     def sprite(self, p, box, phase, level):
         cx, cy, R, st = self.CX, self._cy, self.R, self.ctx["state"]
         col = self.color(self.ctx)
-        spd = {"speaking": 1.0, "thinking": 2.2, "listening": 0.6}.get(st, 0.0)
+        spd = {"speaking": 1.0, "thinking": 1.6, "listening": 0.6}.get(st, 0.0)
+        a1, a2 = self.spin("a1", 40 * spd, phase), self.spin("a2", -55 * spd, phase)
+        a3 = self.spin("a3", 80 * spd, phase)
+        m1, m2 = self.spin("m1", 30 * spd, phase), self.spin("m2", 45 * spd, phase)
         for kk in range(4):
-            p.arc(cx, cy, R - 12, 90 * kk + phase * 50 * spd, 56, col, 3)
+            p.arc(cx, cy, R - 12, 90 * kk + a1, 56, col, 3)
         for kk in range(3):
-            p.arc(cx, cy, R - 20, 40 + 120 * kk - phase * 80 * spd, 70, self.accent, 2)
+            p.arc(cx, cy, R - 20, 40 + 120 * kk + a2, 70, self.accent, 2)
         for kk in range(6):
-            p.arc(cx, cy, R - 27, 60 * kk + phase * 140 * spd, 28, "#2a8fb0", 1.2)
-        for kk in range(2):                          # two moons on the rim
-            t = math.radians((kk * 180 + phase * (35 + 25 * kk) * spd) % 360 - 90)
+            p.arc(cx, cy, R - 27, 60 * kk + a3, 28, "#2a8fb0", 1.2)
+        for kk, ang in enumerate((m1, m2 + 180)):    # two moons on the rim
+            t = math.radians(ang - 90)
             x, y = cx + (R - 1) * math.cos(t), cy + (R - 1) * math.sin(t)
-            p.glow(lambda pen, d, x=x, y=y: pen.circle(x, y, 4, fill=255, d=d), col, 2, 1.2)
+            p.soft(x, y, 4, col, 2, 1.2)
             p.circle(x, y, 2.6, fill=mix(col, "#ffffff", 0.4))
         s = 11 + (6 * level if st == "speaking" else 1.5 * math.sin(phase * 3) if st != "idle" else 0)
-        p.glow(lambda pen, d: pen.circle(cx, cy, s + 4, fill=255, d=d), col, 5, 1.0)
+        p.soft(cx, cy, s + 4, col, 5)
         p.circle(cx, cy, s, fill="#bff3ff")
         p.circle(cx, cy, 5, fill="#ffffff")
 
@@ -623,9 +674,9 @@ class Neon(Look):
     def sprite(self, p, box, phase, level):
         cx, cy, r, st = self.CX, self.CY, self.OR, self.ctx["state"]
         pp = level * 4 if st == "speaking" else (1.2 * math.sin(phase * 4) if st != "idle" else 0)
-        p.glow(lambda pen, d: pen.circle(cx, cy, r + pp, outline=255, width=3, d=d), self.PINK, 3.5, 1.8)
+        p.soft(cx, cy, r + pp, self.PINK, 3.5, 1.8, ring=3)
         p.circle(cx, cy, r + pp, outline="#ff7de0", width=2)
-        p.glow(lambda pen, d: pen.circle(cx, cy, 5 + pp, fill=255, d=d), self.color(self.ctx), 3, 1.2)
+        p.soft(cx, cy, 5 + pp, self.color(self.ctx), 3, 1.2)
         p.circle(cx, cy, 5 + pp, fill=self.color(self.ctx))
 
 
