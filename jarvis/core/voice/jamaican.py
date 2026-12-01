@@ -12,6 +12,7 @@ dropped. Replies from the "jamaican" personality are already mostly in that spel
 import logging
 import re
 import threading
+import time
 
 import numpy as np
 
@@ -145,32 +146,46 @@ def to_out_rate(wave: np.ndarray, out_rate: int) -> np.ndarray:
 class JamaicanVoice:
     """Loads the model once (downloading it in the background the first time)."""
 
+    RETRY_DOWNLOAD_S = 600            # after a failed download, try again at most every 10 minutes
+
     def __init__(self):
         self.session = None
+        self.broken = False               # model file failed to load: normal voice for this session
         self._lock = threading.Lock()
         self._downloading = False
+        self._next_download = 0.0
 
     def ready(self) -> bool:
-        """True once the model can speak; otherwise starts the download and returns False."""
+        """True once the model can speak; otherwise starts the download (if due) and returns False.
+        Cheap to call before every sentence: a failed download waits RETRY_DOWNLOAD_S before trying
+        again, and a model file that won't load is not tried again until Jarvis restarts."""
         if self.session is not None:
             return True
+        if self.broken:
+            return False
         if not is_downloaded():
             self._start_download()
             return False
         with self._lock:
-            if self.session is None:
-                import onnxruntime as ort
-                opts = ort.SessionOptions()
-                opts.log_severity_level = 3
-                self.session = ort.InferenceSession(str(model_dir() / "model.onnx"), opts,
-                                                    providers=["CPUExecutionProvider"])
-                log.info("Jamaican voice loaded; inputs %s",
-                         [(i.name, i.shape, i.type) for i in self.session.get_inputs()])
-        return True
+            if self.session is None and not self.broken:
+                try:
+                    import onnxruntime as ort
+                    opts = ort.SessionOptions()
+                    opts.log_severity_level = 3
+                    self.session = ort.InferenceSession(str(model_dir() / "model.onnx"), opts,
+                                                        providers=["CPUExecutionProvider"])
+                    log.info("Jamaican voice loaded; inputs %s",
+                             [(i.name, i.shape, i.type) for i in self.session.get_inputs()])
+                except Exception:
+                    self.broken = True
+                    log.warning("Jamaican voice model in %s won't load; using the normal voice until "
+                                "Jarvis restarts (delete that folder to download it again)",
+                                model_dir(), exc_info=True)
+        return self.session is not None
 
     def _start_download(self):
         with self._lock:
-            if self._downloading:
+            if self._downloading or time.monotonic() < self._next_download:
                 return
             self._downloading = True
 
@@ -178,7 +193,9 @@ class JamaicanVoice:
             try:
                 download()
             except Exception:
-                log.warning("Jamaican voice download failed; using the normal voice for now", exc_info=True)
+                self._next_download = time.monotonic() + self.RETRY_DOWNLOAD_S
+                log.warning("Jamaican voice download failed; normal voice for now, retry in %d min",
+                            self.RETRY_DOWNLOAD_S // 60, exc_info=True)
             finally:
                 self._downloading = False
         threading.Thread(target=run, name="jamaican-download", daemon=True).start()

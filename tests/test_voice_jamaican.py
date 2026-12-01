@@ -118,3 +118,44 @@ def test_jamaican_personality():
     assert personality.sign_off(cfg, "thanks jarvis") == "nuh problem!"
     import datetime
     assert greeting.greeting(cfg, datetime.datetime(2026, 1, 1, 9)).startswith("maanin")
+
+
+def test_failed_download_waits_before_retrying(monkeypatch, tmp_path):
+    monkeypatch.setattr(jm, "model_dir", lambda: tmp_path)
+    calls = []
+
+    def boom():
+        calls.append(1)
+        raise OSError("offline")
+    monkeypatch.setattr(jm, "download", boom)
+
+    class SyncThread:                       # run the download right away
+        def __init__(self, target, **k): self.target = target
+        def start(self): self.target()
+    monkeypatch.setattr(jm.threading, "Thread", SyncThread)
+    clock = [1000.0]
+    monkeypatch.setattr(jm.time, "monotonic", lambda: clock[0])
+    v = jm.JamaicanVoice()
+    for _ in range(5):                      # five sentences in a row: one download attempt
+        assert not v.ready()
+    assert calls == [1]
+    clock[0] += v.RETRY_DOWNLOAD_S + 1
+    assert not v.ready()
+    assert calls == [1, 1]
+
+
+def test_broken_model_file_is_tried_once(monkeypatch, tmp_path):
+    for f in jm.MODEL_FILES:
+        (tmp_path / f).write_bytes(b"not a model")
+    monkeypatch.setattr(jm, "model_dir", lambda: tmp_path)
+    import onnxruntime as ort
+    loads = []
+    real = ort.InferenceSession
+
+    def counting(*a, **k):
+        loads.append(1)
+        return real(*a, **k)
+    monkeypatch.setattr(ort, "InferenceSession", counting)
+    v = jm.JamaicanVoice()
+    assert not v.ready() and not v.ready() and not v.ready()
+    assert v.broken and loads == [1]

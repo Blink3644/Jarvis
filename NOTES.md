@@ -219,6 +219,8 @@
 - `to_mms_text`: lowercase, numbers to Patois number words, `RESPELL` dict (English word -> MMS spelling),
   q->k, x->ks, drops anything outside a-z space ' -. The tuning thread owns RESPELL's contents.
 - Speaker: while the model downloads, or if it fails, edge-tts Ryan speaks. Live mode keeps Gemini's own voice.
+  A failed download is retried at most every 10 min; a model file that won't load sets `broken` (normal voice
+  until restart). Credit + CC BY-NC (non-commercial) note in README "Credits and licences".
 - Not built: recipe step 3 (Chatterbox re-voicing onto a deeper copy). Needs PyTorch (2 GB+) and ran ~0.6x
   real time on CPU, too slow for replies. ONNX candidates for later: `onnx-community/chatterbox-ONNX`,
   `ResembleAI/chatterbox-turbo-ONNX` (DirectML, would need a graphics card: say so in settings).
