@@ -106,3 +106,8 @@ You need: an OpenAI or Anthropic API key. Groq is already confirmed.
 1. Settings > AI providers: add the provider, paste the key, click "Test key". Expected: a list of models.
 2. Move it to the top with "Move up", click Save. Say: "Hey Jarvis, what's the capital of Japan?" Expected: a correct answer.
 3. Say: "Hey Jarvis, look at my screen, what do you see?" Expected: it describes the screen.
+
+## 12. This test list in Settings
+Added: 2026-12-01
+1. Open Settings and click the "?" at the bottom left, next to "Tests to run". Expected: a window "Tests to run on a real PC" opens with bold headings and numbered steps, and you can scroll it.
+2. Settings > About > "Show tests to run". Expected: the same window opens.
