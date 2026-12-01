@@ -221,6 +221,9 @@
   length_scale 1.0. Ids: blank 0 between and around each char. 16 kHz output resampled to 24 kHz.
   Input names are read from the session (x/x_length/noise_scale/length_scale/noise_scale_w, or Piper-style
   input/input_lengths/scales); the log line "Jamaican voice loaded; inputs ..." shows them.
+- On screen vs voice: the personality writes readable texting-style Patois ("Wah gwaan, boss! Yuh want mi fi
+  check di weather today?"), which the pop-up shows as is. Only the voice runs it through `to_mms_text`, so
+  RESPELL also maps those everyday spellings (wah, yuh, nuh, pon, someting...) to the model's spelling.
 - `to_mms_text`: lowercase, numbers to Patois number words, `RESPELL` dict (English word, or a Patois spelling
   the model garbles, -> MMS spelling), q->k, x->ks, drops anything outside a-z space ' -. A tuple value means
   "take turns" (`_TURNS`, one itertools.cycle per word). "timer's" is looked up as "timer".

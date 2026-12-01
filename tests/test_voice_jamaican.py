@@ -128,10 +128,11 @@ def test_speaker_falls_back_to_ryan_while_downloading(spk):
 
 def test_jamaican_personality():
     cfg = {"personality": "jamaican", "user_title": "sir"}
-    assert "Patois" in personality.system_prompt(cfg) and '"bas"' in personality.system_prompt(cfg)
-    assert personality.sign_off(cfg, "thanks jarvis") == "nuh problem!"
+    prompt = personality.system_prompt(cfg)
+    assert "Patois" in prompt and '"boss"' in prompt and "easy to read" in prompt
+    assert personality.sign_off(cfg, "thanks jarvis") == "Nuh problem!"
     import datetime
-    assert greeting.greeting(cfg, datetime.datetime(2026, 1, 1, 9)).startswith("maanin")
+    assert greeting.greeting(cfg, datetime.datetime(2026, 1, 1, 9)).startswith("Mawnin, boss")
 
 
 def test_failed_download_waits_before_retrying(monkeypatch, tmp_path):
@@ -173,3 +174,15 @@ def test_broken_model_file_is_tried_once(monkeypatch, tmp_path):
     v = jm.JamaicanVoice()
     assert not v.ready() and not v.ready() and not v.ready()
     assert v.broken and loads == [1]
+
+
+def test_readable_patois_on_screen_becomes_model_spelling_for_the_voice():
+    """The pop-up shows the readable reply; only the voice gets the sound-it-out spelling."""
+    shown = "Wah gwaan, boss! Yuh want mi fi check di weather pon yuh computer today?"
+    spoken = jm.to_mms_text(shown)
+    assert spoken == "wa gwaan bas yu waan mi fi chek di wedda pan yu kompyuuta tudeh"
+    assert jm.to_mms_text("Jus ask mi anytime, nuh problem.") == "jos aks mi enitaim no prablem"
+    from jarvis.core import greeting as g
+    import datetime
+    assert set(jm.to_mms_text(g.greeting({"personality": "jamaican"}, datetime.datetime(2026, 1, 1, 9)))) \
+        <= set(jm.CHAR_IDS)

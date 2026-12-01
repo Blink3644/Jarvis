@@ -118,7 +118,7 @@ Added: 2026-12-01
 Added: 2026-12-01
 Runs on the CPU: no graphics card needed. The first use downloads about 115 MB, so be online.
 1. Settings > Personality: pick "Jamaican (light Patois)". In the voice list pick "jamaican". Click Save.
-2. Say: "Hey Jarvis, what time is it?" Expected: a reply in light Patois on screen. The first reply or two may still be in the normal British voice while the Jamaican voice downloads (up to a minute or two).
+2. Say: "Hey Jarvis, what time is it?" Expected: a reply in light Patois on screen that's easy to read, in normal spelling like "Wah gwaan, boss! It's 3 o'clock." (not sound-it-out spellings like "kompyuuta" or "tudeh"). The first reply or two may still be in the normal British voice while the Jamaican voice downloads (up to a minute or two).
 3. After a minute, say: "Hey Jarvis, set a timer for 10 minutes." Expected: a Jamaican-accented voice answers, and the spoken words start within about 3 seconds of you finishing. Tell the owner which words were hard to understand.
 4. Say: "Hey Jarvis, set the volume to 40 and take a screenshot." Then: "Hey Jarvis, remember my keys are in the car." Expected: "40", "volume" and "screenshot" are easy to understand (these words were respelled on 2026-12-01). Say "remember" twice more: Jarvis may say it a slightly different way each time, which is on purpose.
 5. Settings: put Personality back to "Butler" and the voice back to "en-GB-RyanNeural", then Save. Expected: Jarvis sounds normal again.
