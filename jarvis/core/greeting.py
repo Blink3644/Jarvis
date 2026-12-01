@@ -21,6 +21,8 @@ def greeting(cfg, now):
         return f"Hey, {pod}! Good to see you."
     if p == "direct":
         return f"{pod.capitalize()}."
+    if p == "jamaican":
+        return {"morning": "maanin", "afternoon": "aftanuun", "evening": "iivnin"}[pod] + " bas, wa gwaan?"
     return f"Good {pod}, {title}."
 
 

@@ -97,6 +97,10 @@ Jarvis always asks first before it closes apps, shuts down or restarts.
 
 ---
 
+## Credits and licences
+
+- **Jamaican voice** (Settings → Voice → "jamaican"): Meta's MMS Jamaican Creole text-to-speech model, [facebook/mms-tts-jam](https://huggingface.co/facebook/mms-tts-jam), by Meta AI, licensed under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). It's used here in its ONNX form, [Phoonnx/vits-jam-mms-graphemes](https://huggingface.co/Phoonnx/vits-jam-mms-graphemes), and Jarvis downloads it the first time you pick it, instead of shipping it in the zip. **Non-commercial use only:** it's fine for this free zip, but it can't be used in anything sold or paid for.
+
 ## Privacy: please read
 
 What you say to Jarvis is turned into text **on your PC**. The text of your question is then sent to the AI service(s) you added in settings (Google Gemini by default; OpenAI, Anthropic, Groq and others if you add them). Some extra things can be sent along with it:
@@ -142,6 +146,8 @@ Free AI keys allow only a certain number of questions per minute and per day.
 - **Nothing happens when I start it:** look for the tray icon first (Jarvis only runs once). Then run `console_test.bat`, which shows a console with error messages.
 - **Linked PCs can't find each other:** on both PCs, Settings → Linked PCs must be ticked and saved, and the status line should say "On". If Windows Firewall asked about Python, it must be allowed on **Private** networks. If the status says the network is Public, set your home network to Private in Windows Settings → Network & internet. If a PC isn't in the "found" list, pair it by typing its address (shown in Windows Settings → Network & internet → Properties, "IPv4 address").
 - **Something else:** send the end of the log file to whoever gave you Jarvis. Open it by pasting `%APPDATA%\Jarvis\logs` into the File Explorer address bar, then open `jarvis.log`. Your key is never written to the log.
+
+- **Jamaican voice sounds normal (British):** the first time, it downloads about 115 MB in the background, so give it a minute or two online. If the download fails, Jarvis tries again every 10 minutes. If it still won't work, delete `%APPDATA%\Jarvis\models\jamaican` and restart Jarvis.
 
 **To uninstall:**
 

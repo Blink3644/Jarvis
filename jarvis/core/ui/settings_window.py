@@ -36,14 +36,15 @@ NEW_DEFAULTS = {
 
 AUTO_LOOK_LABELS = {"ask": "Only when asked", "games": "In games only", "always": "Always"}
 REPLY_LABELS = {"spoken": "Spoken", "text": "On-screen text", "both": "Both"}
-PERSONALITY_LABELS = {"butler": "Butler", "casual": "Casual friend", "direct": "Straight to the point"}
+PERSONALITY_LABELS = {"butler": "Butler", "casual": "Casual friend", "direct": "Straight to the point",
+                      "jamaican": "Jamaican (light Patois)"}
 HISTORY_LABELS = {"session": "Session only (forget when Jarvis closes)",
                   "log": "Save a readable log (Jarvis doesn't reuse it)",
                   "remember": "Remember recent conversations (sends more data to your AI services)"}
 GREETING_LABELS = {"off": "Off", "simple": "Simple greeting", "brief": "Daily brief"}
 THEME_LABELS = {"hud": "HUD (glowing orb)", "minimal": "Minimal"}
 VOICES = ["en-GB-RyanNeural", "en-GB-ThomasNeural", "en-GB-SoniaNeural", "en-US-GuyNeural",
-          "en-US-AriaNeural", "en-US-ChristopherNeural"]
+          "en-US-AriaNeural", "en-US-ChristopherNeural", "jamaican"]
 DEFAULT_DEVICE = "(Windows default)"
 ALL_GAMES = "All games"   # "What Jarvis knows": a fact that is not tied to one game
 
@@ -770,7 +771,9 @@ class SettingsWindow:
         self._entry(p, "live_model", c.get("live_model", "gemini-3.8-live"), "Live model name", width=220)
         self._entry(p, "live_idle_seconds", c.get("live_idle_seconds", 20),
                     "End the Live conversation after this many quiet seconds (saves quota)", width=80)
-        self._label(p, "Voice (pick one, or type any edge-tts voice name)")
+        self._label(p, "Voice (pick one, or type any edge-tts voice name). \"jamaican\" = Meta's Jamaican voice "
+                       "on this PC (runs on the CPU, no graphics card needed; first use downloads ~115 MB; "
+                       "best with the Jamaican personality)")
         v = self._var("tts_voice", c["tts_voice"])
         ctk.CTkComboBox(p, variable=v, values=VOICES, width=300).pack(anchor="w", padx=8)
         self._label(p, "Speech recognition model (small.en is more accurate, ~1 s slower; "
