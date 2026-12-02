@@ -51,7 +51,7 @@ It builds on Jarvis Link v1 (`docs/jarvis-link-design.md`, presence + intercom).
   convert to RGBA (keeps transparency), shrink so the longest side is at most **1600 px** (LANCZOS),
   save as **PNG**. If the PNG is over **4 MB**, shrink by steps until it fits.
 - Sound prep: decode with `miniaudio` (already shipped; mp3/wav/ogg/flac), mix to mono, resample to
-  **22 050 Hz**, cut to **5 s**, write **16-bit PCM WAV** (≈220 KB max).
+  **24 000 Hz** (the speaker output rate), cut to **5 s**, write **16-bit PCM WAV** (≈240 KB max).
 - Preview plays it on this PC through the same display code, so what you see is what they get (except
   their own size and volume limits).
 
@@ -104,7 +104,7 @@ Today each link connection carries one request of one message (≤ 16 KB). Add a
    `Image.open(buf, formats=["PNG"])`, check width/height ≤ 1600 **before** decoding pixels (stops
    decompression bombs), require a single frame, then decode, convert to RGBA and re-draw ourselves.
    Text chunks/metadata are ignored. Any Pillow error → dropped.
-5. **Sound**: only plain PCM WAV via the `wave` module; must be mono, 16-bit, 22 050 Hz, ≤ 5 s;
+5. **Sound**: only plain PCM WAV via the `wave` module; must be mono, 16-bit, 24 000 Hz, ≤ 5 s;
    anything else → dropped (picture still shows).
 6. Nothing from the transfer is written to disk, run, opened by another app, or passed to the AI;
    there's no field that can carry a URL, path or command.
