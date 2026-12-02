@@ -237,3 +237,18 @@ Needs internet and a Gemini key. No graphics card needed.
 4. Unplug the internet (or turn Wi-Fi off) and ask: "Hey Jarvis, what time is it?" Expected: Jarvis still answers out loud in the local Jamaican voice (or says it's offline), it doesn't go silent or freeze.
 5. Put the voice back to what you like and Save.
 
+
+## 24. Jumpscares on a linked PC
+Added: 2026-12-02
+You need: two Windows PCs with Jarvis, already paired (test 1, steps 1-3). PC A gets pranked, PC B sends. Have a picture ready on PC B (a normal photo, and if you can, a PNG with a see-through background) and a short sound (MP3 or WAV). No graphics card needed.
+1. On PC B: Settings > Linked PCs, scroll to "Send a jumpscare". Pick PC A under "Send to", click "Choose picture..." and pick the photo, click "Send jumpscare". Expected: PC B says PC A doesn't allow that (jumpscares are off until PC A turns them on).
+2. On PC A: under Paired PCs, switch on "Jumpscares" for PC B. Expected: "Biggest size allowed" (Medium) and "Sound volume limit" (40 %) appear under it.
+3. On PC B: click "Preview here". Expected: the picture pops up on PC B itself, smooth rounded edges, partly see-through, and fades out after about 4 seconds.
+4. On PC B: choose the sound too, set Size to "Fit to screen", click "Send jumpscare". Expected: on PC A the picture pops up instantly with the sound, at Medium size (PC A's limit), partly see-through. PC B says "Sent to <PC A>."
+5. On PC A: set "Biggest size allowed" to "Fit to screen". Wait 30 seconds, then send again from PC B. Expected: the picture fills PC A's screen as far as it fits, without being stretched.
+6. Try sending again within 30 seconds. Expected: PC B says to wait a few seconds.
+7. On PC A, open a game or app in borderless/windowed mode. Send again from PC B, and while it shows, click on it on PC A. Expected: the click goes through to the game (the picture doesn't close or take focus). Press Esc. Expected: the picture fades out straight away.
+8. Send the PNG with a see-through background, size Small. Expected: on PC A it appears small in the top-right corner, and its see-through parts show the screen behind it (no box around it).
+9. On PC A, set "Sound volume limit" to 0 %, send with the sound. Expected: the picture shows with no sound. Then try 100 % (careful with headphones). Expected: louder than at 40 %.
+10. On PC A, right-click the tray icon and click Mute mic, then send. Expected: PC B says PC A has its microphone muted; nothing pops up. Unmute afterwards.
+11. On PC A, switch "Jumpscares" off for PC B. Expected: sending is refused again, as in step 1.
