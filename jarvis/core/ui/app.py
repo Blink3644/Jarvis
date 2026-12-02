@@ -105,6 +105,7 @@ class App:
         self.cfg, self.brain, self.registry = cfg, brain, registry
         self.va = None
         self.settings = None
+        self.guide = None
         self.done = threading.Event()
         self.overlay = Overlay(cfg, on_moved=self._moved, on_move_done=self._move_done)
         self.tray = Tray(self.open_settings, self._mute, self.quit, linked_pcs=linked_pc_lines,
@@ -136,8 +137,8 @@ class App:
         others = [p for p in self.cfg.get("providers") or [] if p.get("kind") != "gemini"
                   and p.get("enabled", True) and (p.get("preset") == "ollama" or get_provider_key(p["id"]))]
         if not looks_like_key(get_api_key() or "") and not others:
-            self.ui.notice("I need an AI provider key (for example Gemini). Opening settings.")
-            self.open_settings()
+            self.ui.notice("Welcome! Let's set me up.")
+            self.open_setup_guide()
         self.done.wait()
         self._shutdown()
 
@@ -291,6 +292,18 @@ class App:
     def open_settings(self):
         self.overlay.call(self._open_settings_on_tk)
 
+    def open_setup_guide(self):
+        self.overlay.call(self._open_setup_guide_on_tk)
+
+    def _open_setup_guide_on_tk(self):
+        from .setup_guide import SetupGuide
+        try:
+            self.guide = SetupGuide(self.overlay.root, self.cfg, self._hooks())
+            self.guide.show()
+        except Exception:
+            log.exception("could not open the setup guide")
+            self._open_settings_on_tk()
+
     def open_feedback(self):
         self.overlay.call(self._open_feedback_on_tk)
 
@@ -338,21 +351,30 @@ class App:
             def test_key(self, key):
                 return test_key(app.cfg, key)
 
-            def test_wake(self):
+            def test_wake(self, report_to=None):
+                show = report_to or app.settings.wake_result     # the setup guide passes its own
                 if not app.va:
-                    return app.settings.wake_result("Voice isn't running.")
+                    return show("Voice isn't running.")
                 app.va.test_wake(10)
 
                 def report():
                     best = app.va.wake_test_best
                     need = app.va.wake_threshold()
-                    app.settings.wake_result(
+                    show(
                         f"Best score {best:.2f} (needs {need:.2f}). " +
                         ("Good." if best >= need else "Too low: raise the sensitivity or move closer."))
                 threading.Timer(10.5, report).start()
 
             def mic_level(self):
                 return getattr(app, "_level", 0.0)
+
+            def use_mic(self, name):                 # setup guide: listen on this mic now (saved at Finish)
+                app.cfg["mic_device"] = name
+                if app.va:
+                    app.va.events.put("reopen_mic")
+
+            def open_settings(self):
+                app._open_settings_on_tk()
 
             def reopen_mic(self):
                 if app.va:
