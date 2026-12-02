@@ -112,6 +112,9 @@
 - Morning brief (`morning_brief`, `morning_brief_time` "HH:MM"): reuses the startup Daily brief text
   (`ui/app.brief_sources` + `greeting.daily_brief`); once a day, within an hour after the time; last date in
   `%APPDATA%/Jarvis/briefings.json` so a restart doesn't repeat it.
+- `get_morning_brief` tool (read-only, `brings_data`): the same brief on request at any time, whether or not
+  `morning_brief` is on; doesn't touch `briefings.json`, so the automatic brief still comes. Topic words: brief,
+  briefing, rundown, catch me up, my day.
 - Not yet checked on a real PC: spoken timing, the settings rows, heads-up with a real Google Calendar or ClickUp.
 
 ## Safety rules (2026-11-17) — `jarvis/core/registry.py`, `tests/test_safety.py`

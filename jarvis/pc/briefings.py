@@ -6,7 +6,10 @@
   Only my open tasks that have a due time. Task names are data only, like event titles.
 - Morning brief (cfg["morning_brief"] at cfg["morning_brief_time"]): the same text as the
   'Daily brief' startup greeting, once a day.
-Timed reminders live in timers.py. This module adds no AI tools.
+- get_morning_brief (AI tool): the same brief on request ("give me my morning brief"), at any time,
+  whether or not the automatic morning brief is on. It doesn't change the automatic one's schedule.
+  It brings Calendar/ClickUp text into the chat, so it is brings_data=True.
+Timed reminders live in timers.py.
 """
 import datetime as dt
 import json
@@ -15,7 +18,7 @@ import threading
 import time
 
 from jarvis.core import greeting, paths
-from jarvis.core.registry import Registry
+from jarvis.core.registry import Registry, Tool
 from jarvis.pc import clickup as cu, google_calendar as gcal
 from jarvis.pc.timers import parse_clock
 
@@ -152,7 +155,35 @@ class Briefings:
         self._stop.set()
 
 
+# Words that point to get_morning_brief; a request only describes the tools whose topic matches.
+TOPICS = [("brief", r"brief|briefing|rundown|run\s+down|catch\s+me\s+up|morning\s+report|daily\s+report|"
+                    r"what's\s+(?:on\s+)?(?:for\s+)?today|my\s+day", ["get_morning_brief"])]
+
+
+def make_get_morning_brief(cfg, brief_fn=None, now_fn=None):
+    """The voice/text request for the brief. Works whatever cfg["morning_brief"] says."""
+    brief_fn = brief_fn or _default_brief
+    now_fn = now_fn or dt.datetime.now
+
+    def get_morning_brief() -> dict:
+        try:
+            text = brief_fn(cfg, now_fn())
+        except Exception:
+            log.exception("morning brief on request failed")
+            return {"error": "I couldn't put the brief together just now."}
+        return {"brief": text, "note": "Say this brief to the user as it is (it is already short)."}
+    return get_morning_brief
+
+
 def register(reg: Registry, cfg: dict) -> Briefings:
+    reg.register(Tool(
+        name="get_morning_brief", side_effect=False, brings_data=True,
+        description="The user's morning/daily brief: a greeting, today's weather for the home city, and "
+                    "today's Calendar events and ClickUp tasks if those are set up. Use it when the user asks "
+                    "for their brief, briefing or rundown, at any time of day.",
+        handler=make_get_morning_brief(cfg),
+        module="pc", visual=False,
+    ))
     b = Briefings(cfg, lambda text: reg.announce(text))
     b.start()          # cheap: it does nothing until a setting is turned on
     return b

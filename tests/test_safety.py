@@ -69,7 +69,7 @@ def test_real_tool_flags():
             mod.register(r, {})
     data = {n for n, t in r.tools.items() if t.brings_data}
     assert data == {"look_at_screen", "listen_to_audio", "get_calendar_events", "list_clickup_tasks",
-                    "spotify_now_playing", "linked_pcs"}
+                    "spotify_now_playing", "linked_pcs", "get_morning_brief"}
     for n in ("copy_to_clipboard", "remember_note", "create_routine", "run_routine", "open_app",
               "media_control", "set_volume", "set_timer", "add_calendar_event", "create_clickup_task",
               "spotify_play", "spotify_queue", "spotify_like_current", "spotify_shuffle", "spotify_volume",
