@@ -201,3 +201,14 @@ No graphics card needed (except Ollama in step 4, see there).
 5. Step 3: pick your mic and talk. Expected: the bar moves. Click "Try Hey Jarvis" and say it. Expected: after about 10 seconds a line says the score and "Good".
 6. Step 4: type your city, click Finish, and say "Hey Jarvis, what time is it?" Expected: Jarvis answers, and Settings shows everything you picked (name, personality, mic, city).
 7. Start over (remove the key again), restart, and click "Set up later". Expected: the guide closes and Settings opens, like before.
+
+## 21. Extra features guide and hover descriptions
+Added: 2026-12-02
+No graphics card needed, except "Better hearing" in step 4.
+1. Open Settings > General and click "Extra features guide...". Expected: Settings closes and "What else can I do for you?" opens, with Everyday, Gaming, Personal and Advanced groups. Every row has a coloured tag: Any PC, Graphics card or Internet.
+2. Rest the mouse on a row for half a second. Expected: a small box explains the feature and its hardware. It goes away when you move off or click.
+3. Click Next with nothing ticked. Expected: an orange line asks you to tick one. Tick Morning brief, Spotify and Better hearing. Expected: the button says "Next (3 picked)".
+4. Morning brief: type "whenever" as the time and click Next. Expected: an orange line asks for a time like 07:30. Type 07:30 and click Next. Spotify: click Next. Better hearing: click "Check my PC". Expected: it names your graphics card (for example AMD Radeon ...) and says it should work.
+5. On the summary, click Turn on. Expected: the guide closes and Settings opens on Integrations (to sign in to Spotify). On General, Morning brief is on at 07:30. On Voice, the graphics card speech option is on.
+6. In Settings, rest the mouse on "Personality", "Microphone" and the "Learn about me" switch. Expected: each shows a short description. Only "Conversation history", "Let Jarvis look at your screen" and "Wake word sensitivity" still have a "?" button.
+7. Run the first-time guide (test 20) with "Show me the extra features next" on. Expected: after Finish, the extra features guide opens. With it off, it doesn't.

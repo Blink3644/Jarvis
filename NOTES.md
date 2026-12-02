@@ -41,6 +41,14 @@
 - Always drawn in the standard colours (`style.use_palette(None)`), whatever Settings theme is picked. Ollama's note says it wants a strong PC and runs faster with an AMD or NVIDIA card.
 - NOT verified on Windows: the window on a real PC, the wake test and level bar with a real mic, a real key test.
 
+## Extra features guide (2026-12-02) — `jarvis/core/ui/extras_guide.py`, `tests/test_extras_guide.py`
+- Settings > General "Extra features guide..." (hook `open_extras`; the app closes Settings first so it can't save over the guide) and after the setup guide's Finish (switch "Show me the extra features next", on by default).
+- `FEATURES` is plain data: each has a hover `tip`, a hardware tag `hw` (any/gpu/net, `HW_TAGS`) and a full `hw_text`, and either `sets` (+ `fields`) that "Turn on" writes, or a `settings_page` for things needing a sign-in/pairing (Spotify, OBS, Calendar, ClickUp, Linked PCs, custom wake word): those change nothing and Settings opens on that page after Turn on. `apply_features(cfg, picked, values)` and `problem(feature, values)` hold the rules. "Better hearing" has "Check my PC" (`windows_gpu_names` via PowerShell Win32_VideoController + `gpu_verdict`; names only, can't check video memory).
+
+## Hover descriptions (2026-12-02) — `jarvis/core/ui/tooltip.py`
+- `tip(widget, text)`: a small box after 450 ms of resting the mouse (binds the widget's inner parts too, hides on click). Used in both guides and Settings.
+- Settings: `_field(..., hover=)`; `_menu/_entry/_check` look up `HOVER[name]`, else the setting's `HELP_TEXTS` entry. Only `QUESTION_BUTTONS` (long list-style help: auto_look, history_mode, wake_sensitivity) keep a "?" button; the other help texts are hover-only. `SettingsWindow.hovers` maps caption -> text (tests).
+
 ## Settings window themes (2026-12-01) — `jarvis/core/ui/settings_themes.py`
 - Setting `settings_theme` (General > Look): "standard" (default, style.py's own colours) or one theme per pop-up look in `looks.LOOKS` (hud, glass, tactical, waveform, orbit, neon, minimal). Picked when the window opens (`settings_themes.apply` in `SettingsWindow.__init__`, before `style.apply_theme`), so a change shows the next time Settings opens.
 - `style.use_palette(dict, button_text=, radius=, font_family=)` swaps colours into the style module (plain colour = same in light and dark) and rebuilds the button kinds and `_OVERRIDES`; `use_palette(None)` restores `style.STANDARD`. Code that reads `style.X` at build time (dialogs, "?" tests window) follows automatically.
