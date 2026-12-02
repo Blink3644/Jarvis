@@ -74,7 +74,13 @@ def test_silence_and_errors():
     def boom(*a):
         raise OSError("nope")
     tool, ev = _tool(boom)
-    assert "error" in tool() and ev[-1] == ("pc_audio", {"on": False})
+    r = tool()
+    assert r["error"] == "I couldn't record the PC audio. The details are in the log."
+    assert "nope" not in r["error"] and ev[-1] == ("pc_audio", {"on": False})
+    def no_device(*a):
+        raise ValueError("No input device matching 'Line In'.")
+    tool, ev = _tool(no_device)
+    assert tool()["error"] == "No input device matching 'Line In'."
 
 
 def test_register_not_visual():

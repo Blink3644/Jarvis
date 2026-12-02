@@ -111,9 +111,12 @@ def make_tool(reg, cfg, recorder=record):
         reg.ui_event("pc_audio", {"on": True, "seconds": n})
         try:
             pcm, rate, ch, name = recorder(n, device or "", reg.cancel)
-        except Exception as e:
+        except ValueError as e:  # our own plain message, e.g. no input device with that name
+            log.warning("listen failed: %s", e)
+            return {"error": str(e)}
+        except Exception:
             log.exception("listen failed")
-            return {"error": f"I couldn't record the audio ({e})."}
+            return {"error": "I couldn't record the PC audio. The details are in the log."}
         finally:
             reg.ui_event("pc_audio", {"on": False})
         got = len(pcm) / max(rate * ch, 1)
