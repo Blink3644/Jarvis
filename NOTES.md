@@ -209,7 +209,7 @@
 ## Stage A4 (UI) — `jarvis/core/ui/`, run `python -m jarvis --gui` (`run_gui_test.bat`, pythonw)
 - app.py ties it together: overlay.py owns the only Tk thread; settings_window.py (customtkinter) is built on it via
   `overlay.call(fn)`; tray.py (pystray) own thread; FrontEnd forwards voice status to panel + tray.
-- Settings layout (reorganised 2026-12-02, branch `settings-reorg`): left sidebar of pages in labelled groups
+- Settings layout (reorganised 2026-12-02, branch `claude/project-thread-29zl6z`): left sidebar of pages in labelled groups
   (`PAGE_GROUPS` -> `PAGES`): JARVIS = General, Look, Voice, AI, Memory & privacy; WHAT JARVIS CAN DO = PC & games,
   Screen & audio, Routines, Integrations, Linked PCs; then a line, About, Minecraft (greyed, last). Each page = its own
   builder (`_general`, `_look`, `_ai`, `_privacy`, `_screen_audio`, ...); `show_page(name)`.
