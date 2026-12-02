@@ -69,7 +69,7 @@ class _FakeSession:
     [_Inp("input", [1, "T"], "tensor(int64)"), _Inp("input_lengths", [1], "tensor(int64)"),
      _Inp("scales", [3])],
 ])
-def test_synth_feeds_steady_settings_and_resamples(inputs):
+def test_synth_feeds_model_settings_and_resamples(inputs):
     v = jm.JamaicanVoice()
     v.session = _FakeSession(inputs)
     pcm = v.synth("wa gwaan", 24000)
@@ -79,9 +79,9 @@ def test_synth_feeds_steady_settings_and_resamples(inputs):
     assert ids.dtype == np.int64 and ids.shape == (1, len(jm.encode("wa gwaan")))
     assert f[inputs[1].name].tolist() == [ids.shape[1]]
     if "scales" in f:
-        assert f["scales"].tolist() == pytest.approx([0.4, 1.0, 0.5])
+        assert f["scales"].tolist() == pytest.approx([0.667, 1.0, 0.8])
     else:
-        assert f["noise_scale"][0] == pytest.approx(0.4) and f["noise_scale_w"][0] == pytest.approx(0.5)
+        assert f["noise_scale"][0] == pytest.approx(0.667) and f["noise_scale_w"][0] == pytest.approx(0.8)
 
 
 def test_not_downloaded_starts_download_once(monkeypatch, tmp_path):
@@ -194,3 +194,31 @@ def test_readable_patois_on_screen_becomes_model_spelling_for_the_voice():
     import datetime
     assert set(jm.to_mms_text(g.greeting({"personality": "jamaican"}, datetime.datetime(2026, 1, 1, 9)))) \
         <= set(jm.CHAR_IDS)
+
+
+def test_phrases_split_at_commas_but_not_numbers():
+    assert jm.phrases("Wa gwaan boss, yu taima don; an yu pizza reddi.") == [
+        "wa gwaan bas", "yu taim-a don", "an yu pizza reddi"]
+    assert len(jm.phrases("It costs 1,000 dollars")) == 1
+    assert jm.phrases("Done, !!") == ["don"]
+
+
+def test_comma_adds_a_pause_between_phrases():
+    v = jm.JamaicanVoice()
+    v.session = _FakeSession([_Inp("x", [1, "T"], "tensor(int64)"), _Inp("x_length", [1], "tensor(int64)")])
+    one = v.synth("wa gwaan", 24000)
+    two = v.synth("wa gwaan, wa gwaan", 24000)
+    gap = int(jm.PHRASE_PAUSE_S * 24000)
+    assert len(two) == pytest.approx(2 * len(one) + gap, abs=200)
+    mid = len(two) // 2
+    assert np.abs(two[mid - gap // 4: mid + gap // 4]).max() == 0      # real silence in the middle
+
+
+def test_resample_keeps_treble_without_false_tones():
+    t = np.arange(16000) / 16000
+    tone = np.sin(2 * np.pi * 7000 * t).astype(np.float32)
+    y = jm.resample(tone, 24000)[2000:-2000]
+    assert np.sqrt(np.mean(y ** 2)) / np.sqrt(0.5) > 0.95                # 7 kHz not dulled
+    spec = np.abs(np.fft.rfft(y * np.hanning(len(y))))
+    f = np.fft.rfftfreq(len(y), 1 / 24000)
+    assert spec[f > 8500].max() / spec.max() < 10 ** (-60 / 20)          # no mirror tone above 8 kHz

@@ -2,8 +2,9 @@
 
 The ONNX copy is `Phoonnx/vits-jam-mms-graphemes` on Hugging Face (114 MB, downloaded on first use into
 %APPDATA%/Jarvis/models/jamaican). It runs on onnxruntime, which Jarvis already has, so no PyTorch.
-This is step 1 of docs/voice_research/jamaican_recipe.py with its "steadier" settings; the recipe's
-step 3 (Chatterbox re-voicing, needs PyTorch) is not built in yet.
+This is step 1 of docs/voice_research/jamaican_recipe.py, but with the model's own (livelier) settings,
+a pause at each comma and clean resampling (round 4, see NOTES.md). The recipe's step 3 (Chatterbox
+re-voicing, needs PyTorch) is not built in yet.
 
 The model only knows lowercase a-z, space, ' and - in the phonetic spelling of its Bible training data,
 so `to_mms_text` turns a reply into that: numbers to words, common English words respelled, the rest
@@ -25,9 +26,10 @@ VOICE_ID = "jamaican"                 # value of cfg["tts_voice"] that picks thi
 MODEL_REPO = "Phoonnx/vits-jam-mms-graphemes"
 MODEL_FILES = ("model.onnx", "config.json")
 MODEL_RATE = 16000
-NOISE_SCALE = 0.4                     # recipe "STEADY": less wobble than the model's 0.667 / 0.8
-NOISE_W = 0.5
+NOISE_SCALE = 0.667                   # model defaults: 0.4 / 0.5 ("steady") flattened pitch and rhythm;
+NOISE_W = 0.8                         #   owner picked the defaults by ear (round 4, 2026-12-02)
 LENGTH_SCALE = 1.0                    # 0.8-0.87 speaking rate did not help clarity (NOTES.md)
+PHRASE_PAUSE_S = 0.2                  # silence at a comma, ; or : (the model never sees punctuation)
 
 # Model character ids (config.json "phoneme_id_map"; blank "|" = 0 goes between and around every char).
 CHAR_IDS = {"i": 1, "a": 2, "n": 3, "d": 4, "e": 5, "u": 6, "m": 7, "o": 8, "s": 9, "t": 10, "w": 11,
@@ -164,13 +166,60 @@ def _feed(inp, ids: np.ndarray) -> np.ndarray:
     return np.array(value if len(shape) == 0 else [value], dtype=np.float32)
 
 
+def phrases(text: str) -> list[str]:
+    """A sentence split at , ; and : so each part can be spoken on its own with a pause between.
+    Parts with no speakable words are dropped; a number like "1,000" is not split."""
+    parts = re.split(r"(?<!\d)[,;:]|[,;:](?!\d)", text or "")
+    return [p for p in (to_mms_text(p) for p in parts) if p]
+
+
+def _trim(wave: np.ndarray, thresh=0.01, keep_s=0.02) -> np.ndarray:
+    """Cut the model's own leading/trailing silence (keeps 20 ms) so pauses are exactly PHRASE_PAUSE_S."""
+    idx = np.flatnonzero(np.abs(wave) > thresh)
+    if not len(idx):
+        return wave
+    k = int(keep_s * MODEL_RATE)
+    return wave[max(0, idx[0] - k): idx[-1] + k]
+
+
+def _fade(wave: np.ndarray, ms=8) -> np.ndarray:
+    n = min(len(wave) // 2, int(MODEL_RATE * ms / 1000))
+    if n:
+        ramp = np.linspace(0, 1, n, dtype=np.float32)
+        wave = wave.copy()
+        wave[:n] *= ramp
+        wave[-n:] *= ramp[::-1]
+    return wave
+
+
+def _sinc_kernel(up: int, down: int, zero_crossings=48, beta=8.0) -> np.ndarray:
+    cutoff = 0.5 / max(up, down) * 0.98
+    n = np.arange(-zero_crossings * up, zero_crossings * up + 1)
+    h = 2 * cutoff * np.sinc(2 * cutoff * n) * np.kaiser(len(n), beta)
+    return (h * (up / h.sum())).astype(np.float32)
+
+
+def resample(wave: np.ndarray, out_rate: int) -> np.ndarray:
+    """16 kHz -> out_rate with a windowed-sinc filter. The old straight-line version dulled the treble
+    (-4.6 dB at 7 kHz) and added a false mirror tone at -9 dB; this keeps it under -80 dB."""
+    from math import gcd
+    g = gcd(out_rate, MODEL_RATE)
+    up, down = out_rate // g, MODEL_RATE // g
+    if up == down:
+        return wave
+    u = np.zeros(len(wave) * up, np.float32)
+    u[::up] = wave
+    y = np.convolve(u, _sinc_kernel(up, down), mode="same")[::down]
+    n = int(round(len(wave) * out_rate / MODEL_RATE))
+    return y[:n] if len(y) >= n else np.pad(y, (0, n - len(y)))
+
+
 def to_out_rate(wave: np.ndarray, out_rate: int) -> np.ndarray:
-    """Float audio at 16 kHz -> int16 at out_rate (linear resampling; fine for speech)."""
+    """Float audio at 16 kHz -> int16 at out_rate, peak at 95% (same loudness as before)."""
     wave = np.asarray(wave, dtype=np.float32).reshape(-1)
     if not len(wave):
         return np.zeros(0, dtype=np.int16)
-    n = int(round(len(wave) * out_rate / MODEL_RATE))
-    x = np.interp(np.linspace(0, len(wave) - 1, n), np.arange(len(wave)), wave)
+    x = resample(wave, out_rate)
     peak = float(np.max(np.abs(x))) or 1.0
     x = x / max(peak, 1.0) * 0.95 if peak > 1.0 else x * 0.95
     return (np.clip(x, -1, 1) * 32767).astype(np.int16)
@@ -233,11 +282,21 @@ class JamaicanVoice:
                 self._downloading = False
         threading.Thread(target=run, name="jamaican-download", daemon=True).start()
 
-    def synth(self, text: str, out_rate: int) -> np.ndarray:
-        mms = to_mms_text(text)
-        if not mms:
-            return np.zeros(0, dtype=np.int16)
+    def _speak(self, mms: str) -> np.ndarray:
         ids = np.array(encode(mms), dtype=np.int64)
         feeds = {i.name: _feed(i, ids) for i in self.session.get_inputs()}
-        wave = self.session.run(None, feeds)[0]
-        return to_out_rate(wave, out_rate)
+        return np.asarray(self.session.run(None, feeds)[0], dtype=np.float32).reshape(-1)
+
+    def synth(self, text: str, out_rate: int) -> np.ndarray:
+        """One sentence. Each phrase is spoken separately with a short pause between (like the normal
+        voice does at commas), because the model can't see punctuation."""
+        parts = phrases(text)
+        if not parts:
+            return np.zeros(0, dtype=np.int16)
+        if len(parts) == 1:
+            return to_out_rate(self._speak(parts[0]), out_rate)
+        gap = np.zeros(int(PHRASE_PAUSE_S * MODEL_RATE), np.float32)
+        audio = []
+        for i, p in enumerate(parts):
+            audio += ([gap] if i else []) + [_fade(_trim(self._speak(p)))]
+        return to_out_rate(np.concatenate(audio), out_rate)
