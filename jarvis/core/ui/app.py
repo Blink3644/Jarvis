@@ -106,6 +106,7 @@ class App:
         self.va = None
         self.settings = None
         self.guide = None
+        self.extras = None
         self.done = threading.Event()
         self.overlay = Overlay(cfg, on_moved=self._moved, on_move_done=self._move_done)
         self.tray = Tray(self.open_settings, self._mute, self.quit, linked_pcs=linked_pc_lines,
@@ -304,6 +305,22 @@ class App:
             log.exception("could not open the setup guide")
             self._open_settings_on_tk()
 
+    def open_extras(self):
+        self.overlay.call(self._open_extras_on_tk)
+
+    def _open_extras_on_tk(self):
+        """The extra features guide. An open Settings window closes first, so it can't save over the guide."""
+        from .extras_guide import ExtrasGuide
+        if self.settings is not None:
+            self.settings.close()
+            self.settings = None
+        try:
+            self.extras = ExtrasGuide(self.overlay.root, self.cfg, self._hooks())
+            self.extras.present()
+        except Exception:
+            log.exception("could not open the extra features guide")
+            self.ui.notice("The extra features guide couldn't open. Details are in the log.")
+
     def open_feedback(self):
         self.overlay.call(self._open_feedback_on_tk)
 
@@ -373,8 +390,17 @@ class App:
                 if app.va:
                     app.va.events.put("reopen_mic")
 
-            def open_settings(self):
+            def open_settings(self, page=None):
                 app._open_settings_on_tk()
+                if page and app.settings is not None and page in app.settings.pages:
+                    app.settings.show_page(page)
+
+            def open_extras(self):
+                app._open_extras_on_tk()
+
+            def gpu_names(self):
+                from .extras_guide import windows_gpu_names
+                return windows_gpu_names()
 
             def reopen_mic(self):
                 if app.va:

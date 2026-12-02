@@ -15,6 +15,7 @@ without a screen. The widgets are below.
     tool_names() -> list[str]         (for the routine step editor)
     update_info() -> UpdateInfo|None  (an update the startup check already found)
     install_update(folder) -> None    (app starts update.ps1 on the verified download and quits)
+    open_extras() -> None             (the extra features guide; the app closes this window first)
 """
 import copy
 import json
@@ -710,6 +711,13 @@ class SettingsWindow:
                    "Look of this settings window (matches a pop-up look)")
         self._label(s, "Changes show the next time you open Settings.", color="gray60")
         self._hw(s, "settings_theme")
+        s = self._section(p, "Extra features")
+        self._label(s, "Morning brief, Spotify, better hearing on your graphics card and more are off until "
+                       "you want them. The guide shows each one and what hardware it needs.", color="gray60")
+        row = self._row(s)
+        self.ctk.CTkButton(row, text="Extra features guide...", width=180, command=lambda: self.h.call("open_extras"),
+                           state="normal" if self.h.get("open_extras") else "disabled").pack(side="left", pady=(6, 4))
+        self._index("Extra features guide", None)
         s = self._section(p, "Startup")
         self._menu(s, "startup_greeting", GREETING_LABELS, c["startup_greeting"], "Greeting at startup")
         self._check(s, "start_with_windows", c["start_with_windows"], "Start Jarvis when Windows starts")

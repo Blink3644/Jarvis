@@ -17,6 +17,7 @@ a screen. `hooks` is a dict or object with optional callables, like SettingsWind
     use_mic(name) -> None              listen on this mic now (saved at Finish)
     apply(cfg) -> None                 after Finish saved the cfg
     open_settings() -> None            "Set up later"
+    open_extras() -> None              after Finish, if "Show me the extra features next" is on
 """
 import copy
 import logging
@@ -24,6 +25,7 @@ import threading
 
 from .. import config, providers, secrets
 from . import style
+from .tooltip import tip
 from .settings_window import DEFAULT_DEVICE, PERSONALITY_LABELS, REPLY_LABELS, _Hooks
 
 log = logging.getLogger(__name__)
@@ -39,6 +41,34 @@ AI_NOTES = {
 OTHER_NOTE = ("Web search answers and \"listen to this\" need Google Gemini. "
               "You can add it later in Settings > AI providers.")
 STEPS = 4
+# Hover descriptions, by the caption or button text they explain.
+TIPS = {
+    "What should I call you?": "How I address you, for example sir, ma'am or your name.",
+    "My personality": "Changes my tone only, never what I can do. Butler is polite with dry wit, Casual friend "
+                      "is relaxed, Straight to the point keeps it short, Jamaican speaks light Patois.",
+    "How I reply": "Spoken: I talk. On-screen text: a small panel shows my answer. Both: I talk and show it.",
+    "AI service": "The company whose AI answers your questions. You pay them (or use their free tier) with "
+                  "your own key.",
+    "Model": "Which of that service's AI models I use. Click Test to list them. Smaller or \"mini\" models "
+             "answer faster and cost less.",
+    "get_key": "Opens the service's website in your browser, where you sign in and create a key. Copy it "
+               "and paste it in the box below.",
+    "key": "Your key is like a password for the AI service. It's saved in Windows Credential Manager, "
+           "never in a plain file, and never sent anywhere except that service.",
+    "Test": "Checks the key with the service right now. It doesn't use up any of your free requests.",
+    "switch": "Gemini isn't required. Pick OpenAI, Claude, Groq, OpenRouter, Mistral or Ollama instead. "
+              "You can add more later in Settings > AI providers.",
+    "Microphone": "The only device I listen to. Game sound, music and Discord on other devices can't wake me.",
+    "Speak to test": "This bar moves when the mic hears you. If it stays still, pick another mic.",
+    "wake": "Say \"Hey Jarvis\" within 10 seconds. I show how well I heard it. If the score is too low, "
+            "move closer or raise the sensitivity later in Settings > Voice.",
+    "Home city (for the weather)": "Used when you ask about the weather without naming a place.",
+    "Start Jarvis when Windows starts": "I start quietly in the tray when you sign in to Windows.",
+    "Show me the extra features next": "After Finish, a short list of optional features (morning brief, "
+                                       "Spotify, better hearing and more) to turn on if you want them.",
+    "later": "Close this guide and open the full Settings window instead. The guide comes back next time "
+             "if no AI key is saved.",
+}
 
 
 def ai_label(key: str) -> str:
@@ -146,7 +176,10 @@ class SetupGuide:
         row = self.ctk.CTkFrame(parent, fg_color="transparent")
         row.pack(fill="x", pady=3)
         if caption:
-            self.ctk.CTkLabel(row, text=caption, anchor="w").pack(side="left")
+            lab = self.ctk.CTkLabel(row, text=caption, anchor="w")
+            lab.pack(side="left")
+            if caption in TIPS:
+                tip(lab, TIPS[caption])
         return row
 
     # ---- build
@@ -157,6 +190,7 @@ class SetupGuide:
         self.back_btn = ctk.CTkButton(foot, text="Back", width=90, height=32, command=self.back, **style.SECONDARY)
         self.later_btn = ctk.CTkButton(foot, text="Set up later", width=110, height=32, fg_color="transparent",
                                        hover_color=style.HOVER_BG, text_color=style.MUTED, command=self.later)
+        tip(self.later_btn, TIPS["later"])
         self.next_btn = ctk.CTkButton(foot, text="Next", width=96, height=32, font=self._font(bold=True),
                                       command=self.next)
         self.next_btn.pack(side="right")
@@ -209,6 +243,7 @@ class SetupGuide:
         self.get_key_btn = ctk.CTkButton(row, text="Get a free key ↗", width=150, command=self._open_key_page,
                                          **style.SECONDARY)
         self.get_key_btn.pack(side="left")
+        tip(self.get_key_btn, TIPS["get_key"])
         self.get_key_hint = ctk.CTkLabel(row, text="", text_color=style.MUTED, font=self._font(style.HINT_SIZE))
         self.get_key_hint.pack(side="left", padx=10)
         self.key_row = self._row(box)
@@ -216,6 +251,8 @@ class SetupGuide:
         self.key_entry.pack(side="left", fill="x", expand=True)
         self.test_btn = ctk.CTkButton(self.key_row, text="Test", width=80, command=self._test)
         self.test_btn.pack(side="right", padx=(8, 0))
+        tip(self.test_btn, TIPS["Test"])
+        tip(self.key_entry, TIPS["key"])
         self.model_row = self._row(box, "Model")
         self.model_var = ctk.StringVar(value="")
         self.model_menu = ctk.CTkComboBox(self.model_row, variable=self.model_var, values=[""], width=250)
@@ -227,6 +264,7 @@ class SetupGuide:
         self.switch_btn = ctk.CTkButton(p, text="", height=26, fg_color="transparent", hover_color=style.HOVER_BG,
                                         text_color=style.ACCENT_TEXT, anchor="w", command=self._toggle_ai)
         self.switch_btn.pack(anchor="w")
+        tip(self.switch_btn, TIPS["switch"])
         self._pick_ai(GEMINI)
 
     @staticmethod
@@ -331,8 +369,10 @@ class SetupGuide:
         self.meter.set(0)
         self.meter.pack(side="right")
         row = self._row(box)
-        ctk.CTkButton(row, text="Try \"Hey Jarvis\"", width=130, command=self._test_wake, **style.SECONDARY,
-                      state="normal" if self.h.get("test_wake") else "disabled").pack(side="left")
+        wake_btn = ctk.CTkButton(row, text="Try \"Hey Jarvis\"", width=130, command=self._test_wake,
+                                 **style.SECONDARY, state="normal" if self.h.get("test_wake") else "disabled")
+        wake_btn.pack(side="left")
+        tip(wake_btn, TIPS["wake"])
         self.wake_label = ctk.CTkLabel(row, text="", anchor="w")
         self.wake_label.pack(side="left", padx=10)
         self._text(p, "No graphics card needed. If the bar doesn't move when you talk, pick another mic.",
@@ -366,6 +406,9 @@ class SetupGuide:
         self.autostart_var = ctk.BooleanVar(value=bool(c.get("start_with_windows")))
         ctk.CTkSwitch(self._row(box, "Start Jarvis when Windows starts"), text="", width=46,
                       variable=self.autostart_var, onvalue=True, offvalue=False).pack(side="right")
+        self.extras_var = ctk.BooleanVar(value=True)
+        ctk.CTkSwitch(self._row(box, "Show me the extra features next"), text="", width=46,
+                      variable=self.extras_var, onvalue=True, offvalue=False).pack(side="right")
         self._text(p, "When you click Finish, say:", pady=(6, 4))
         say = ctk.CTkFrame(p, fg_color=style.INNER_BG, border_width=1, border_color=style.ACCENT)
         say.pack(fill="x", pady=(0, 8))
@@ -425,6 +468,8 @@ class SetupGuide:
         self.cfg, self.done = cfg, True
         self.h.call("apply", cfg)
         self.close()
+        if self.extras_var.get():
+            self.h.call("open_extras")
 
     def later(self):
         self.close()
