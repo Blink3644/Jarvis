@@ -29,6 +29,9 @@ class FrontEnd:
     def reply_text(self, chunk, final=False):
         self.overlay.reply_text(chunk, final)
 
+    def jumpscare(self, image, size, see_through):
+        self.overlay.jumpscare(image, size, see_through)
+
     def notice(self, msg):
         self.overlay.notice(msg)
         if "microphone" in msg.lower() and ("can't find" in msg.lower() or "isn't connected" in msg.lower()):
