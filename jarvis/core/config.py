@@ -68,6 +68,7 @@ DEFAULTS = {
     "overlay_widths": {},             # {look: width} once the user has resized a look in move mode
     "orb_side": "left",               # left | right: which side of the panel the orb sits on (every look)
     "start_with_windows": False,
+    "minimize_to_tray": False,        # minimizing the settings window hides it in the tray, not the taskbar
     "startup_greeting": "simple",     # off | simple | brief
     "morning_brief": False,           # opt-in: say the Daily brief at morning_brief_time each day (pc/briefings.py)
     "morning_brief_time": "08:00",
