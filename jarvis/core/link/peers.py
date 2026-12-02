@@ -14,12 +14,15 @@ from .. import paths
 
 log = logging.getLogger(__name__)
 
-# Permissions set on the RECEIVING PC, per peer (v1 only has these two). Defaults on, as in the design.
+# Permissions set on the RECEIVING PC, per peer. Presence and intercom default on (v1 design);
+# jumpscares default off: the person on this PC has to turn them on for each PC.
 PERMISSIONS = {
     "presence": "See that this PC is on (needed for anything)",
     "intercom": "Intercom: speak short messages from it here",
+    "jumpscare": "Jumpscares: let it pop up pictures on my screen",
 }
-DEFAULT_PERMISSIONS = {"presence": True, "intercom": True}
+DEFAULT_PERMISSIONS = {"presence": True, "intercom": True, "jumpscare": False}
+SCARE_SIZES = ("small", "medium", "fit")      # receiver's "biggest size allowed" (and the sender's choice)
 
 
 @dataclass
@@ -33,6 +36,15 @@ class Peer:
     paired_at: float = field(default_factory=time.time)
     last_seen: float = 0.0
     permissions: dict = field(default_factory=lambda: dict(DEFAULT_PERMISSIONS))
+    scare_max_size: str = "medium"   # jumpscares from this PC: biggest size shown here
+    scare_volume: int = 40           # jumpscares from this PC: sound volume limit here, 0-100 %
+
+    def __post_init__(self):
+        if self.scare_max_size not in SCARE_SIZES:
+            self.scare_max_size = "medium"
+        if type(self.scare_volume) is not int:
+            self.scare_volume = 40
+        self.scare_volume = max(0, min(100, self.scare_volume))
 
     def allows(self, perm: str) -> bool:
         return bool(self.permissions.get("presence")) and bool(self.permissions.get(perm))
@@ -93,6 +105,7 @@ class PeerStore:
             old = self._peers.get(peer.device_id)
             if old:
                 peer.permissions = dict(old.permissions)
+                peer.scare_max_size, peer.scare_volume = old.scare_max_size, old.scare_volume
             self._peers[peer.device_id] = peer
             self.save()
 
@@ -110,6 +123,19 @@ class PeerStore:
             peer = self._peers.get(device_id)
             if peer:
                 peer.permissions[perm] = bool(on)
+                self.save()
+
+    def set_scare_limits(self, device_id: str, max_size: str | None = None, volume: int | None = None) -> None:
+        """Receiver's limits for jumpscares from one PC (settings window only)."""
+        if max_size is not None and max_size not in SCARE_SIZES:
+            raise ValueError(max_size)
+        with self._lock:
+            peer = self._peers.get(device_id)
+            if peer:
+                if max_size is not None:
+                    peer.scare_max_size = max_size
+                if volume is not None:
+                    peer.scare_volume = max(0, min(100, int(volume)))
                 self.save()
 
     def update_seen(self, device_id: str, address: str = "", port: int = 0) -> None:

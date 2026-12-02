@@ -8,7 +8,8 @@ import pytest
 
 from jarvis.core.link import discovery as disc
 from jarvis.core.link import identity, messages, pairing
-from jarvis.core.link.peers import Peer, PeerStore
+from jarvis.core.link.messages import BadMessage, make, parse
+from jarvis.core.link.peers import PERMISSIONS, Peer, PeerStore
 from jarvis.core.link.transport import Link, LinkError, Offline, split_address
 from jarvis.core.registry import Registry
 from tests.conftest import MemoryKeyring
@@ -421,3 +422,42 @@ def test_linked_page_builds_with_fake_widgets(monkeypatch, tmp_path):
     assert not lk.store.get("d1").allows("intercom")
     p._remove("d1", "Laptop")
     assert lk.store.all() == []
+
+
+# ---------- jumpscares: permission, per-PC limits, bulk message types ----------
+def test_jumpscare_off_by_default():
+    assert not _peer().allows("jumpscare")
+    assert "jumpscare" in PERMISSIONS
+
+
+def test_scare_limits_round_trip(tmp_path):
+    s = PeerStore(tmp_path / "peers.json")
+    s.add(_peer())
+    assert (s.get("d1").scare_max_size, s.get("d1").scare_volume) == ("medium", 40)
+    s.set_scare_limits("d1", max_size="fit", volume=75)
+    s2 = PeerStore(tmp_path / "peers.json")
+    assert (s2.get("d1").scare_max_size, s2.get("d1").scare_volume) == ("fit", 75)
+    with pytest.raises(ValueError):
+        s2.set_scare_limits("d1", max_size="huge")
+    s2.set_scare_limits("d1", volume=150)
+    assert s2.get("d1").scare_volume == 100
+    s2.add(_peer(name="Laptop 2"))                   # pairing again keeps the limits
+    assert s2.get("d1").scare_max_size == "fit"
+
+
+def test_old_or_odd_peers_file_gets_scare_defaults(tmp_path):
+    p = tmp_path / "peers.json"
+    p.write_text(json.dumps({"peers": [{"device_id": "d1", "name": "L", "fingerprint": "f", "cert_pem": "c",
+                                        "scare_max_size": "giant", "scare_volume": "loud"}]}))
+    peer = PeerStore(p).get("d1")
+    assert (peer.scare_max_size, peer.scare_volume) == ("medium", 40)
+
+
+def test_bulk_messages_schema():
+    for t, body in (("bulk_begin", {"for_type": "jumpscare", "part": "image", "bytes": 1000, "sha256": "ab" * 32}),
+                    ("bulk_chunk", {"data": "QUJD"}), ("jumpscare", {"size": "fit", "see_through": 30})):
+        assert parse(make(t, **body)) == (t, body)
+    with pytest.raises(BadMessage):
+        make("bulk_chunk", data="A" * 12001)
+    with pytest.raises(BadMessage):
+        make("jumpscare", size="fit", see_through=81)
