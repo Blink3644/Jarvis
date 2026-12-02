@@ -193,11 +193,11 @@ OLD_FORM_KEYS = {
 
 def test_find_settings():
     index = [("General", "General"), ("General", "Personality"), ("Voice", "Wake word sensitivity"),
-             ("Privacy & memory", "Let Jarvis look at your screen"), ("Voice", "Wake word on")]
+             ("Screen & audio", "Let Jarvis look at your screen"), ("Voice", "Wake word on")]
     assert sw.find_settings(index, "") == [] and sw.find_settings(index, "   ") == []
     assert sw.find_settings(index, "WAKE") == [("Voice", "Wake word sensitivity"), ("Voice", "Wake word on")]
     assert sw.find_settings(index, "word sens") == [("Voice", "Wake word sensitivity")]   # every word must match
-    assert sw.find_settings(index, "screen")[0][0] == "Privacy & memory"
+    assert sw.find_settings(index, "screen")[0][0] == "Screen & audio"
     assert sw.find_settings(index, "pirate") == []
 
 
@@ -218,7 +218,7 @@ def test_sidebar_keeps_every_setting_and_search_jumps(monkeypatch):
         missing = OLD_FORM_KEYS - set(win.collect_form())
         assert not missing, missing
         win.search_var.set("screenshot")                             # never-screenshot list
-        assert win.page == "Privacy & memory" and "match" in win.search_info.cget("text")
+        assert win.page == "Screen & audio" and "match" in win.search_info.cget("text")
         assert win._lit                                               # matching labels lit up
         win.search_var.set("sensitivity")
         assert win.page == "Voice" and win._on_voice_tab
@@ -296,3 +296,76 @@ def test_hover_descriptions(monkeypatch):
 def test_hover_texts_are_short_plain_lines():
     for key, text in sw.HOVER.items():
         assert 10 < len(text) < 260, key
+
+
+def test_sidebar_groups():
+    names = [n for _, ns in sw.PAGE_GROUPS for n in ns]
+    assert names == sw.PAGES and len(set(names)) == len(names)          # each page listed once
+    assert set(sw.PAGE_INFO) == set(sw.PAGES)                           # every page has its one-line info
+    assert "AI" in sw.PAGES and not {"AI & usage", "AI providers", "Notes"} & set(sw.PAGES)
+
+
+def test_gemini_key_and_models_on_the_ai_page(monkeypatch):
+    try:
+        win = sw.SettingsWindow(None, dict(config.DEFAULTS), {}, hidden=True)
+    except Exception as e:  # no display / Tk problem
+        pytest.skip(f"Tk unavailable: {e}")
+    try:
+        pages = {p for p, _ in win.search_index}
+        on = lambda text: {p for p, t in win.search_index if t == text}
+        assert on("Main model") == {"AI"} and on("Google Gemini API key") == {"AI"}
+        assert on("Today's free requests") == {"AI"}
+        assert on("Notes") == {"Memory & privacy"} and "Look" in pages
+        win.vars["model_main"].set("my-model")
+        win.key_entry.insert(0, "typed-key")
+        win._prov_move(0, 1)                     # redraw the list: typed things survive
+        assert win.vars["model_main"].get() == "my-model" and win.key_entry.get() == "typed-key"
+        assert win.collect_form()["model_main"] == "my-model"
+    finally:
+        win.close()
+
+
+def test_minimize_to_tray(monkeypatch):
+    cfg, errors = sw.build_cfg(dict(config.DEFAULTS), {"minimize_to_tray": True})
+    assert not errors and cfg["minimize_to_tray"] is True
+    assert config.DEFAULTS["minimize_to_tray"] is False                  # off unless the user turns it on
+    try:
+        win = sw.SettingsWindow(None, dict(config.DEFAULTS), {}, hidden=True)
+    except Exception as e:  # no display / Tk problem
+        pytest.skip(f"Tk unavailable: {e}")
+    try:
+        assert "minimize_to_tray" in win.collect_form()
+        hidden = []
+        monkeypatch.setattr(win.win, "state", lambda *a: "iconic")
+        monkeypatch.setattr(win.win, "after", lambda ms, fn: hidden.append(fn))
+        ev = type("E", (), {"widget": win.win})()
+        win._on_unmap(ev)
+        assert hidden == []                                              # setting off: stays in the taskbar
+        win.cfg["minimize_to_tray"] = True
+        win._on_unmap(type("E", (), {"widget": object()})())             # a child widget hiding: ignored
+        assert hidden == []
+        win._on_unmap(ev)
+        assert hidden == [win.win.withdraw]                              # minimized: hidden in the tray
+    finally:
+        win.close()
+
+
+def test_gemini_placeholder_is_not_saved(tmp_path, monkeypatch):
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    groq = {"id": "groq", "kind": "openai", "preset": "groq", "name": "Groq", "enabled": True, "models": ["m"],
+            "base_url": "https://example.com/v1"}
+    try:
+        win = sw.SettingsWindow(None, {**config.DEFAULTS, "providers": [groq]}, {}, hidden=True)
+    except Exception as e:  # no display / Tk problem
+        pytest.skip(f"Tk unavailable: {e}")
+    try:
+        assert [e["id"] for e in win.prov_list] == ["groq", "gemini"]   # a card to hold the Gemini key box
+        win.save()
+        assert [e["id"] for e in win.result["providers"]] == ["groq"]  # switched off: not written to config
+        win.prov_list[1]["enabled"] = True
+        win._prov_draw()
+        win.save()
+        saved = win.result["providers"]
+        assert [e["id"] for e in saved] == ["groq", "gemini"] and "placeholder" not in saved[1]
+    finally:
+        win.close()

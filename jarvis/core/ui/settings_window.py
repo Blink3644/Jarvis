@@ -35,6 +35,7 @@ log = logging.getLogger(__name__)
 
 NEW_DEFAULTS = {
     "start_with_windows": False,
+    "minimize_to_tray": False,
     "startup_greeting": "simple",     # off | simple | brief
     "theme": "hud",                   # hud | minimal
     "orb_side": "left",               # left | right
@@ -57,20 +58,26 @@ VOICES = ["en-GB-RyanNeural", "en-GB-ThomasNeural", "en-GB-SoniaNeural", "en-US-
 DEFAULT_DEVICE = "(Windows default)"
 ALL_GAMES = "All games"   # "What Jarvis knows": a fact that is not tied to one game
 
-# Sidebar pages, in order. Each has its own builder method (see SettingsWindow._build).
-PAGES = ["General", "AI & usage", "AI providers", "Voice", "PC", "Privacy & memory", "Notes", "Routines",
-         "Integrations", "Linked PCs", "About", "Minecraft"]
+# Sidebar pages, in groups and in order. Each page has its own builder method (see SettingsWindow._build).
+# A group's heading (or None for no heading) is shown above its pages in the sidebar.
+PAGE_GROUPS = [
+    ("Jarvis", ["General", "Look", "Voice", "AI", "Memory & privacy"]),
+    ("What Jarvis can do", ["PC & games", "Screen & audio", "Routines", "Integrations", "Linked PCs"]),
+    (None, ["About", "Minecraft"]),
+]
+PAGES = [name for _, names in PAGE_GROUPS for name in names]
 PLACEHOLDER_PAGES = {"Minecraft"}       # not built yet: shown last and greyed out
 
 # One line under each page's title.
 PAGE_INFO = {
-    "General": "How Jarvis talks to you, how it looks, and what happens at startup.",
-    "AI & usage": "Your Google Gemini key, which models Jarvis uses, and today's free requests.",
-    "AI providers": "Other AI services Jarvis can use, and the order it tries them in.",
+    "General": "What Jarvis calls you, how it replies, extra features, and what happens at startup.",
+    "Look": "How the on-screen panel and this settings window look.",
     "Voice": "Your microphone and speaker, the wake word, push-to-talk and Jarvis's voice.",
-    "PC": "App nicknames, your games, the weather city and listening to PC audio.",
-    "Privacy & memory": "What Jarvis keeps, what it may look at, and what it has learned about you.",
-    "Notes": "Things you asked Jarvis to remember. Edit or delete them here.",
+    "AI": "Which AI services Jarvis uses, in what order, and how many free requests are left today.",
+    "Memory & privacy": "What gets sent to your AI services, your notes, what Jarvis has learned about you, "
+                        "and your chat history.",
+    "PC & games": "Your weather city, app nicknames and extra games.",
+    "Screen & audio": "When Jarvis may look at your screen or listen to what your PC is playing.",
     "Routines": "One phrase that runs several actions, like \"gaming mode\".",
     "Integrations": "Optional: Google Calendar, ClickUp, Spotify and OBS. Leave them off if you don't use them.",
     "Linked PCs": "Let Jarvis on your other PCs talk to this one.",
@@ -132,6 +139,8 @@ HOVER = {
     "startup_greeting": "What Jarvis says when it starts: nothing, a short hello, or a daily brief with the "
                         "weather and your day.",
     "start_with_windows": "Jarvis starts quietly in the tray when you sign in to Windows.",
+    "minimize_to_tray": "When you minimize this window it hides in the tray (by the clock) instead of the "
+                        "taskbar. Open it again from the tray icon: right-click > Open settings.",
     "morning_brief": "At the time below, Jarvis says the weather for your home city plus today's Calendar "
                      "events and ClickUp tasks (if set up), every day.",
     "morning_brief_time": "24-hour time like 07:30 for the morning brief.",
@@ -209,7 +218,7 @@ HARDWARE_SUMMARY = [
     ("Jarvis itself, wake word, normal speech recognition", "Any Windows 10/11 PC. No graphics card needed."),
     ("Use graphics card for speech (Voice page)", "A DirectX 12 graphics card (AMD, Intel or NVIDIA) with ~2 GB "
                                                  "free video memory."),
-    ("Ollama (local) on the AI providers page", "A strong graphics card (NVIDIA, or an AMD Radeon card Ollama "
+    ("Ollama (local) on the AI page", "A strong graphics card (NVIDIA, or an AMD Radeon card Ollama "
                                                "supports) with 8 GB+ video memory."),
     ("OBS clips (Integrations page)", "Any PC; a graphics card's video encoder makes it lighter on games."),
 ]
@@ -312,7 +321,8 @@ def build_cfg(base: dict, form: dict) -> tuple[dict, list[str]]:
         v = _num(f["live_idle_seconds"], "Live mode idle seconds", 5, 300, float, errors)
         if v is not None:
             cfg["live_idle_seconds"] = v
-    for k in ("wake_enabled", "ptt_enabled", "stop_word_enabled", "start_with_windows", "live_mode", "smart_tools",
+    for k in ("wake_enabled", "ptt_enabled", "stop_word_enabled", "start_with_windows", "minimize_to_tray",
+              "live_mode", "smart_tools",
               "keep_debug_clips", "stt_gpu", "learn_about_me", "morning_brief", "calendar_headsup",
               "calendar_enabled", "clickup_enabled", "clickup_headsup", "link_enabled"):
         if k in f:
@@ -517,7 +527,7 @@ class SettingsWindow:
         from jarvis import __version__
         self.win.title(f"Jarvis settings - version {__version__}")
         self.win.geometry("960x680")
-        self.win.minsize(820, 520)
+        self.win.minsize(820, 560)
         self.vars = {}
         self.hovers: dict[str, str] = {}                # caption -> hover description (for tests)
         self.search_index: list[tuple[str, str]] = []   # (page, label text), for find_settings
@@ -530,6 +540,7 @@ class SettingsWindow:
         self.result = None
         self._build()
         self.win.protocol("WM_DELETE_WINDOW", self.close)
+        self.win.bind("<Unmap>", self._on_unmap, add="+")
         if hidden:
             self.win.withdraw()
 
@@ -717,28 +728,35 @@ class SettingsWindow:
         self.search_var.trace_add("write", lambda *_: self._search())
         body = ctk.CTkFrame(self.win, fg_color="transparent")
         body.pack(side="left", fill="both", expand=True, padx=12, pady=(12, 0))
-        builders = {"General": self._general, "AI & usage": self._ai_usage, "AI providers": self._providers_tab,
-                    "Voice": self._voice, "PC": self._pc, "Privacy & memory": self._privacy,
-                    "Notes": self._notes, "Routines": self._routines, "Integrations": self._integrations,
-                    "Linked PCs": self._linked,
+        builders = {"General": self._general, "Look": self._look, "Voice": self._voice, "AI": self._ai,
+                    "Memory & privacy": self._privacy, "PC & games": self._pc, "Screen & audio": self._screen_audio,
+                    "Routines": self._routines, "Integrations": self._integrations, "Linked PCs": self._linked,
                     "About": self._about, "Minecraft": self._minecraft}
         self.pages, self.page_buttons, self._page_marks = {}, {}, {}
-        for name in PAGES:
-            grey = name in PLACEHOLDER_PAGES
-            item = ctk.CTkFrame(side, fg_color="transparent")
-            item.pack(fill="x", padx=(8, 12), pady=(8 if grey else 1, 1))
-            self._page_marks[name] = ctk.CTkFrame(item, width=3, height=22, corner_radius=2, fg_color="transparent")
-            self._page_marks[name].pack(side="left", padx=(0, 4))
-            self.page_buttons[name] = ctk.CTkButton(
-                item, text=name + (" (not built yet)" if grey else ""), anchor="w", height=30,
-                fg_color="transparent", text_color=style.MUTED if grey else style.TEXT,
-                hover_color=style.HOVER_BG, command=lambda n=name: self.show_page(n))
-            self.page_buttons[name].pack(side="left", fill="x", expand=True)
-            self.pages[name] = ctk.CTkFrame(body, fg_color="transparent")
-            self._building = name
-            self._index(name, None)                     # the page name itself is searchable
-            self._header(self.pages[name], name)
-            builders[name](self.pages[name])
+        for group, names in PAGE_GROUPS:
+            if group:                                   # small accent heading above the group's pages
+                ctk.CTkLabel(side, text=group.upper(), anchor="w", height=20, text_color=style.ACCENT_TEXT,
+                             font=style.font(ctk, style.SECTION_SIZE, bold=True)).pack(fill="x", padx=(24, 12),
+                                                                                       pady=(6, 0))
+            else:                                       # no heading: a thin line instead
+                ctk.CTkFrame(side, width=10, height=1, fg_color=style.HOVER_BG).pack(fill="x", padx=(20, 16), pady=(6, 3))
+            for name in names:
+                grey = name in PLACEHOLDER_PAGES
+                item = ctk.CTkFrame(side, fg_color="transparent")
+                item.pack(fill="x", padx=(8, 12), pady=0)
+                self._page_marks[name] = ctk.CTkFrame(item, width=3, height=22, corner_radius=2,
+                                                      fg_color="transparent")
+                self._page_marks[name].pack(side="left", padx=(0, 4))
+                self.page_buttons[name] = ctk.CTkButton(
+                    item, text=name + (" (not built yet)" if grey else ""), anchor="w", height=27,
+                    fg_color="transparent", text_color=style.MUTED if grey else style.TEXT,
+                    hover_color=style.HOVER_BG, command=lambda n=name: self.show_page(n))
+                self.page_buttons[name].pack(side="left", fill="x", expand=True)
+                self.pages[name] = ctk.CTkFrame(body, fg_color="transparent")
+                self._building = name
+                self._index(name, None)                 # the page name itself is searchable
+                self._header(self.pages[name], name)
+                builders[name](self.pages[name])
         self._building = None
         self.show_page(PAGES[0])
         ctk.CTkButton(bar, **style.ROUND_HELP, command=self.show_manual_tests).pack(side="left")
@@ -764,7 +782,27 @@ class SettingsWindow:
         self._entry(s, "user_title", c["user_title"], "What Jarvis calls you (for example sir, or your name)", width=200)
         self._menu(s, "personality", PERSONALITY_LABELS, c["personality"], "Personality")
         self._menu(s, "reply_mode", REPLY_LABELS, c["reply_mode"], "How Jarvis replies")
-        s = self._section(p, "Look")
+        s = self._section(p, "Extra features")
+        self._label(s, "Morning brief, Spotify, better hearing on your graphics card and more are off until "
+                       "you want them. The guide shows each one and what hardware it needs.", color="gray60")
+        row = self._row(s)
+        self.ctk.CTkButton(row, text="Extra features guide...", width=180, command=lambda: self.h.call("open_extras"),
+                           state="normal" if self.h.get("open_extras") else "disabled").pack(side="left", pady=(6, 4))
+        self._index("Extra features guide", None)
+        s = self._section(p, "Startup and tray")
+        self._menu(s, "startup_greeting", GREETING_LABELS, c["startup_greeting"], "Greeting at startup")
+        self._check(s, "start_with_windows", c["start_with_windows"], "Start Jarvis when Windows starts")
+        self._check(s, "minimize_to_tray", c.get("minimize_to_tray", False),
+                    "Minimize to the tray instead of the taskbar")
+        self._check(s, "morning_brief", c.get("morning_brief", False),
+                    "Morning brief: say the Daily brief (weather, calendar) at this time each day")
+        self._entry(s, "morning_brief_time", c.get("morning_brief_time", "08:00"),
+                    "Morning brief time (for example 08:00)", width=80)
+
+    def _look(self, tab):
+        c = self.cfg
+        p = self._scroll(tab)
+        s = self._section(p, "On-screen panel")
         look = self._menu(s, "theme", THEME_LABELS, c["theme"], "Look of the on-screen panel")
         row = self._row(s)
         self.ctk.CTkButton(row, text="Preview", width=90, command=lambda: self._preview_look(look.get()),
@@ -774,24 +812,11 @@ class SettingsWindow:
         self._label(s, "Drag the panel's left or right edge in move mode to make it wider or narrower "
                        "(tray menu > Move on-screen panel).", color="gray60")
         self._hw(s, "theme")
+        s = self._section(p, "Settings window")
         self._menu(s, "settings_theme", SETTINGS_THEME_LABELS, c.get("settings_theme", "standard"),
                    "Look of this settings window (matches a pop-up look)")
         self._label(s, "Click Save to see it.", color="gray60")
         self._hw(s, "settings_theme")
-        s = self._section(p, "Extra features")
-        self._label(s, "Morning brief, Spotify, better hearing on your graphics card and more are off until "
-                       "you want them. The guide shows each one and what hardware it needs.", color="gray60")
-        row = self._row(s)
-        self.ctk.CTkButton(row, text="Extra features guide...", width=180, command=lambda: self.h.call("open_extras"),
-                           state="normal" if self.h.get("open_extras") else "disabled").pack(side="left", pady=(6, 4))
-        self._index("Extra features guide", None)
-        s = self._section(p, "Startup")
-        self._menu(s, "startup_greeting", GREETING_LABELS, c["startup_greeting"], "Greeting at startup")
-        self._check(s, "start_with_windows", c["start_with_windows"], "Start Jarvis when Windows starts")
-        self._check(s, "morning_brief", c.get("morning_brief", False),
-                    "Morning brief: say the Daily brief (weather, calendar) at this time each day")
-        self._entry(s, "morning_brief_time", c.get("morning_brief_time", "08:00"),
-                    "Morning brief time (for example 08:00)", width=80)
 
     def _privacy_note(self, p):
         box = self._section(p, "Privacy")
@@ -800,40 +825,31 @@ class SettingsWindow:
                          "(Google, OpenAI, Anthropic, etc.). Free tiers may use this data to improve their "
                          "products.", color="orange")
 
-    def _ai_usage(self, tab):
-        ctk, c = self.ctk, self.cfg
-        p = self._scroll(tab)
-        s = self._section(p, "Google Gemini API key")
-        self.key_status = self._label(s, mask_key(secrets.get_api_key()))
-        row = self._row(s)
-        row.pack_configure(pady=(6, 4))
-        self.key_entry = ctk.CTkEntry(row, show="*", width=300, placeholder_text="Paste a new key here to change it")
-        self.key_entry.pack(side="left")
-        ctk.CTkButton(row, text="Test key", width=90, command=self._test_key,
-                      state="normal" if self.h.get("test_key") else "disabled").pack(side="left", padx=8)
-        s = self._section(p, "Models")
-        self._entry(s, "model_main", c["model_main"], "Main model", width=240)
-        self._entry(s, "model_fallback", c["model_fallback"], "Backup model (used when the main one runs out)",
-                    width=240)
-        self._check(s, "smart_tools", c.get("smart_tools", True),
-                    "Smart tools: send the AI only the skills that fit each question", help="smart_tools")
-        s = self._section(p, "Today's free requests")
-        self._label(s, "Limits can be edited, because Google changes them.", color="gray60")
-        self.usage_frame = ctk.CTkFrame(s, fg_color="transparent")
-        self.usage_frame.pack(fill="x", padx=8, pady=(4, 0))
-        self._fill_usage()
-        self._label(s, "More AI services (OpenAI, Anthropic, Groq...) are on the AI providers page.", color="gray60")
-        self._privacy_note(p)
-
     def _privacy(self, tab):
         ctk, c = self.ctk, self.cfg
         p = self._scroll(tab)
         self._privacy_note(p)
+        s = self._section(p, "Notes")
+        self._label(s, 'Things you asked Jarvis to remember ("remember ..."). Edit or delete them here.',
+                    color="gray60")
+        self.notes_frame = ctk.CTkFrame(s, fg_color="transparent")
+        self.notes_frame.pack(fill="x", padx=8, pady=(4, 0))
+        self._fill_notes()
+        s = self._section(p, "Learn about me")
+        self._check(s, "learn_about_me", c.get("learn_about_me", False),
+                    "Learn about me: remember lasting facts from what you say", help="learn_about_me")
+        self._label(s, "Only your own words are used, never screen or web text. Say \"what do you know about "
+                       "me?\" or \"forget that ...\". Say \"off the record\" to skip one.", color="gray60")
+        self._knows(p)
         s = self._section(p, "Conversation history")
         self._menu(s, "history_mode", HISTORY_LABELS, c["history_mode"], "Conversation history", help="history_mode")
         ctk.CTkButton(s, text="Clear history", width=120, command=self._clear_history, **style.SECONDARY,
                       state="normal" if self.h.get("clear_history") else "disabled").pack(anchor="w", padx=8, pady=4)
         self._index("Clear history", None)
+
+    def _screen_audio(self, tab):
+        ctk, c = self.ctk, self.cfg
+        p = self._scroll(tab)
         s = self._section(p, "Screenshots")
         self._menu(s, "auto_look", AUTO_LOOK_LABELS, c["auto_look"], "Let Jarvis look at your screen", help="auto_look")
         self._hw(s, "auto_look")
@@ -843,37 +859,79 @@ class SettingsWindow:
         self.never_box = ctk.CTkTextbox(s, height=60)
         self.never_box.pack(fill="x", padx=8, pady=(4, 0))
         self.never_box.insert("1.0", ", ".join(c["never_screenshot"]))
-        s = self._section(p, "Learn about me")
-        self._check(s, "learn_about_me", c.get("learn_about_me", False),
-                    "Learn about me: remember lasting facts from what you say", help="learn_about_me")
-        self._label(s, "Only your own words are used, never screen or web text. Say \"what do you know about "
-                       "me?\" or \"forget that ...\". Say \"off the record\" to skip one.", color="gray60")
-        self._knows(p)
+        s = self._section(p, "Listening to PC audio")
+        self._label(s, 'Only when you ask, for example "listen to this, what song is it?".', color="gray60")
+        self._entry(s, "listen_default_s", c["listen_default_s"], "Listening to PC audio: default seconds", width=80)
+        self._entry(s, "listen_max_s", c["listen_max_s"], "Listening to PC audio: longest allowed seconds", width=80)
+        self._hw(s, "listen")
 
-    # ---------- AI providers page ----------
-    def _providers_tab(self, tab):
-        ctk = self.ctk
+    # ---------- AI page: every AI service in one list (Gemini's key and models are on its own card) ----------
+    def _ai(self, tab):
+        ctk, c = self.ctk, self.cfg
+        p = self._scroll(tab)
         self.prov_list = copy.deepcopy(self.cfg.get("providers") or [dict(providers.GEMINI_ENTRY)])
+        if not any(e.get("kind") == "gemini" for e in self.prov_list):    # keep a place for the Gemini key
+            self.prov_list.append({**providers.GEMINI_ENTRY, "enabled": False, "placeholder": True})
         self.prov_keys: dict[str, str] = {}
         self.prov_rows: list[dict] = []
-        s = self._section(tab, "How it works")
-        self._label(s, "Jarvis asks the top provider first. When it runs out or fails, it moves down the "
+        self._gemini_typed = ""                    # a Gemini key typed but not saved yet (kept across redraws)
+        self._var("model_main", c["model_main"])  # made once, so typed model names survive Move up/down
+        self._var("model_fallback", c["model_fallback"])
+        s = self._section(p, "Your AI services")
+        self._label(s, "Jarvis asks the top service first. When it runs out or fails, it moves down the "
                        "list, tells you once, and goes back up when the top one works again. Keys are kept "
-                       "in Windows Credential Manager. The Gemini key is on the AI & usage page.", wrap=660)
+                       "in Windows Credential Manager.", wrap=660)
         self._hw(s, "providers")
+        self.prov_frame = ctk.CTkFrame(s, fg_color="transparent")
+        self.prov_frame.pack(fill="x", padx=8, pady=(8, 0))
+        self._prov_draw()
         add = ctk.CTkFrame(s, fg_color="transparent")
-        add.pack(fill="x", padx=8, pady=(8, 0))
+        add.pack(fill="x", padx=8, pady=(4, 4))
         names = {p["name"]: k for k, p in providers.PRESETS.items()}
         self.prov_add_var = ctk.StringVar(value=next(iter(names)))
         ctk.CTkOptionMenu(add, variable=self.prov_add_var, values=list(names), width=200).pack(side="left")
         ctk.CTkButton(add, text="Add provider", width=110,
                       command=lambda: self._prov_add(names[self.prov_add_var.get()])).pack(side="left", padx=8)
-        self.prov_frame = ctk.CTkScrollableFrame(tab, fg_color="transparent")
-        self.prov_frame.pack(fill="both", expand=True)
-        self._prov_draw()
+        self._index("Add provider", None)
+        s = self._section(p, "Today's free requests")
+        self._label(s, "Limits can be edited, because Google changes them.", color="gray60")
+        self.usage_frame = ctk.CTkFrame(s, fg_color="transparent")
+        self.usage_frame.pack(fill="x", padx=8, pady=(4, 0))
+        self._fill_usage()
+        s = self._section(p, "Smart tools")
+        self._check(s, "smart_tools", c.get("smart_tools", True),
+                    "Smart tools: send the AI only the skills that fit each question", help="smart_tools")
+
+    def _gemini_card(self, box):
+        """Gemini's key and models, on its card in the list (redrawn when the list moves)."""
+        ctk = self.ctk
+        self.key_status = ctk.CTkLabel(box, text=mask_key(secrets.get_api_key()), anchor="w",
+                                       text_color=style.MUTED, font=style.font(ctk, style.HINT_SIZE))
+        self.key_status.pack(fill="x", padx=12, pady=(2, 0))
+        r = ctk.CTkFrame(box, fg_color="transparent")
+        r.pack(fill="x", padx=12, pady=4)
+        self.key_entry = ctk.CTkEntry(r, show="*", width=300, placeholder_text="Paste a new key here to change it")
+        if self._gemini_typed:
+            self.key_entry.insert(0, self._gemini_typed)
+        self.key_entry.pack(side="left")
+        ctk.CTkButton(r, text="Test key", width=80, command=self._test_key,
+                      state="normal" if self.h.get("test_key") else "disabled").pack(side="left", padx=8)
+        self._index("Google Gemini API key", None)
+        inner = ctk.CTkFrame(box, fg_color="transparent")
+        inner.pack(fill="x", padx=4, pady=(0, 6))
+        self._field(inner, "Main model", lambda r: ctk.CTkEntry(r, textvariable=self.vars["model_main"], width=240),
+                    hover=HOVER.get("model_main"))
+        self._field(inner, "Backup model (used when the main one runs out)",
+                    lambda r: ctk.CTkEntry(r, textvariable=self.vars["model_fallback"], width=240),
+                    hover=HOVER.get("model_fallback"))
 
     def _prov_sync(self):
         """Copy what's typed in the rows back into prov_list / prov_keys."""
+        if getattr(self, "key_entry", None) is not None:
+            try:
+                self._gemini_typed = self.key_entry.get()
+            except Exception:
+                pass
         for row in self.prov_rows:
             e = row["entry"]
             e["enabled"] = bool(row["enabled"].get())
@@ -893,8 +951,8 @@ class SettingsWindow:
         self.prov_rows = []
         small = {"height": 28, **style.SECONDARY}
         for i, e in enumerate(self.prov_list):
-            box = ctk.CTkFrame(self.prov_frame, fg_color=style.CARD_BG)
-            box.pack(fill="x", pady=(0, 10), padx=4)
+            box = ctk.CTkFrame(self.prov_frame, fg_color=style.INNER_BG)
+            box.pack(fill="x", pady=(0, 8))
             top = ctk.CTkFrame(box, fg_color="transparent")
             top.pack(fill="x", padx=12, pady=(10, 2))
             row = {"entry": e, "enabled": ctk.BooleanVar(value=e.get("enabled", True))}
@@ -943,8 +1001,7 @@ class SettingsWindow:
                 row["status"] = ctk.CTkLabel(box, text="", wraplength=640, justify="left")
                 row["status"].pack(anchor="w", padx=12, pady=(0, 6))
             else:
-                ctk.CTkLabel(box, text="Set its key and models on the AI & usage page.", text_color=style.MUTED,
-                             anchor="w").pack(fill="x", padx=12, pady=(0, 10))
+                self._gemini_card(box)
             self.prov_rows.append(row)
 
     def _prov_add(self, preset):
@@ -1173,19 +1230,9 @@ class SettingsWindow:
         self.games_box = ctk.CTkTextbox(s, height=60)
         self.games_box.pack(fill="x", padx=8, pady=(4, 0))
         self.games_box.insert("1.0", ", ".join(c["game_list"]))
-        self._label(s, "Screenshots (auto-look) and the never-screenshot list are on the Privacy & memory page.",
-                    color="gray60")
-        s = self._section(p, "Listening to PC audio")
-        self._entry(s, "listen_default_s", c["listen_default_s"], "Listening to PC audio: default seconds", width=80)
-        self._entry(s, "listen_max_s", c["listen_max_s"], "Listening to PC audio: longest allowed seconds", width=80)
-        self._hw(s, "listen")
+        self._label(s, "Screenshots of games are set on the Screen & audio page.", color="gray60")
 
     # ---- notes
-    def _notes(self, tab):
-        self.notes_frame = self.ctk.CTkScrollableFrame(tab, fg_color="transparent")
-        self.notes_frame.pack(fill="both", expand=True)
-        self._fill_notes()
-
     def _fill_notes(self):
         ctk = self.ctk
         for w in self.notes_frame.winfo_children():
@@ -1199,8 +1246,8 @@ class SettingsWindow:
         if not items:
             self._empty(self.notes_frame, 'No notes yet. Say "remember ..." to Jarvis.')
         for n in items:
-            row = ctk.CTkFrame(self.notes_frame, fg_color=style.CARD_BG)
-            row.pack(fill="x", pady=(0, 6), padx=4)
+            row = ctk.CTkFrame(self.notes_frame, fg_color=style.INNER_BG)
+            row.pack(fill="x", pady=(0, 6))
             v = ctk.StringVar(value=n["text"])
             ctk.CTkEntry(row, textvariable=v).pack(side="left", fill="x", expand=True, padx=(10, 6), pady=8)
             ctk.CTkLabel(row, text=("SECRET (local only)  " if n.get("secret") else "")
@@ -1229,7 +1276,7 @@ class SettingsWindow:
 
     # ---- what Jarvis knows (facts from "Learn about me"; pc code is reached only through self.h)
     def _knows(self, tab):
-        """The "What Jarvis knows" list, at the bottom of the Privacy & memory page (which scrolls)."""
+        """The "What Jarvis knows" list, on the Memory & privacy page (which scrolls)."""
         ctk = self.ctk
         tab = self._section(tab, "What Jarvis knows")
         self.knows_state = ctk.CTkLabel(tab, text="", anchor="w", justify="left", wraplength=640)
@@ -1937,11 +1984,12 @@ class SettingsWindow:
         if key:
             if not secrets.looks_like_key(key):
                 from jarvis import __version__
-                return self._say("The Gemini key box (AI & usage page) has something that isn't "
+                return self._say("The Gemini key box (AI page) has something that isn't "
                                  "a key in it. Clear that box, or paste the key again, then Save. "
                                  f"(Jarvis {__version__})")
             secrets.set_api_key(key)
             self.key_entry.delete(0, "end")
+            self._gemini_typed = ""
             self.key_status.configure(text=mask_key(key))
         if hasattr(self, "prov_list"):
             self._prov_sync()
@@ -1952,7 +2000,9 @@ class SettingsWindow:
             for e in self.cfg.get("providers") or []:
                 if e["id"] not in kept and e.get("kind") != "gemini":
                     secrets.delete_provider_key(e["id"])     # removed provider: forget its key
-            cfg["providers"] = copy.deepcopy(self.prov_list)
+            # a Gemini card added only to hold the key box is saved once the user switches it on
+            cfg["providers"] = [{k: v for k, v in e.items() if k != "placeholder"} for e in self.prov_list
+                                if not (e.get("placeholder") and not e.get("enabled"))]
             for pid, k in self.prov_keys.items():
                 secrets.set_provider_key(pid, k)
             for row in self.prov_rows:
@@ -1991,6 +2041,19 @@ class SettingsWindow:
         self._build()
         if page in self.pages and self.page != page:
             self.show_page(page)
+
+    def _on_unmap(self, event=None):
+        """Minimized with "Minimize to the tray" on (saved setting): hide the window so it leaves the taskbar.
+        The tray's Open settings brings it back (show() -> deiconify)."""
+        if event is not None and event.widget is not self.win:
+            return                                   # a child widget was hidden, not the window
+        if not self.cfg.get("minimize_to_tray"):
+            return
+        try:
+            if self.win.state() == "iconic":
+                self.win.after(0, self.win.withdraw)
+        except Exception:
+            log.exception("minimize to tray")
 
     def close(self):
         self._on_voice_tab = False

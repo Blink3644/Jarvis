@@ -73,9 +73,9 @@ You need: a Google account and/or a ClickUp account. Skip the part you don't use
 
 ## 6. Learn about me
 Added: 2026-11-19
-1. Settings > Privacy & memory: switch on "Learn about me", click Save.
+1. Settings > Memory & privacy: switch on "Learn about me", click Save.
 2. Say: "Hey Jarvis, my favourite food is lasagne." Then: "Hey Jarvis, that's all, thanks." Wait a minute.
-3. Settings > Privacy & memory > "What Jarvis knows". Expected: a fact about lasagne is listed. Edit it and click Save, then delete it. Expected: both changes stick after closing and reopening Settings.
+3. Settings > Memory & privacy > "What Jarvis knows". Expected: a fact about lasagne is listed. Edit it and click Save, then delete it. Expected: both changes stick after closing and reopening Settings.
 4. Start a game. Say: "Hey Jarvis, in this game I always play as a mage." End the conversation, wait a minute. Expected: the new fact shows that game's name in its game box.
 5. Say: "Hey Jarvis, what do you know about me?" Expected: it lists the facts. Say "forget everything you know about me" and say "yes" when asked. Expected: the list is empty.
 
@@ -107,7 +107,7 @@ Added: 2026-11-17 (steps 3 to 5 added 2026-12-01)
 ## 11. Other AI providers (only if you have a key)
 Added: 2026-11-17
 You need: an OpenAI or Anthropic API key. Groq is already confirmed.
-1. Settings > AI providers: add the provider, paste the key, click "Test key". Expected: a list of models.
+1. Settings > AI: add the provider, paste the key, click "Test key". Expected: a list of models.
 2. Move it to the top with "Move up", click Save. Say: "Hey Jarvis, what's the capital of Japan?" Expected: a correct answer.
 3. Say: "Hey Jarvis, look at my screen, what do you see?" Expected: it describes the screen.
 
@@ -128,7 +128,7 @@ Runs on the CPU: no graphics card needed. The first use downloads about 115 MB, 
 ## 14. Hardware notes next to settings
 Added: 2026-12-01
 1. Open Settings > Voice. Expected: under "Use graphics card for speech" a grey line starts "Hardware:" and says it needs a DirectX 12 graphics card and that AMD, Intel and NVIDIA all work. Under the speech recognition model and the wake word, grey lines say no graphics card is needed.
-2. Settings > AI providers: add "Ollama (local)". Expected: its box has a grey "Hardware:" line saying it needs a strong graphics card (NVIDIA, or a supported AMD Radeon card).
+2. Settings > AI: add "Ollama (local)". Expected: its box has a grey "Hardware:" line saying it needs a strong graphics card (NVIDIA, or a supported AMD Radeon card).
 3. Settings > Integrations, OBS section. Expected: a grey "Hardware:" line about OBS's video encoder (NVIDIA NVENC, AMD AMF or Intel Quick Sync).
 4. Settings > About. Expected: a "What your PC needs" list.
 5. Type "graphics" in "Search settings". Expected: it finds the hardware lines and jumps to a page that has one.
@@ -146,7 +146,7 @@ Added: 2026-12-01
 
 ## 16. Pop-up looks
 Added: 2026-12-01
-1. Open Settings > General. Click the "Look of the on-screen panel" list. Expected: 7 looks: Arc Reactor (glowing orb), Holo Glass, Tactical, Waveform, Orbit, Neon, Minimal.
+1. Open Settings > Look. Click the "Look of the on-screen panel" list. Expected: 7 looks: Arc Reactor (glowing orb), Holo Glass, Tactical, Waveform, Orbit, Neon, Minimal.
 2. Pick each look in turn and click "Preview" under the list. Expected: the pop-up shows that look for about 6 seconds with a sample answer and moving parts, then goes away. Nothing is saved yet.
 3. Check the edges up close. Expected: smooth rounded corners and soft glows with no jagged or blocky pixels, and you see your desktop through the corners, around the glows and in the gap between Orbit's ring and its speech bubble (no black boxes).
 4. Pick Arc Reactor, click Save, and say "Hey Jarvis, what's the weather like tomorrow?" Expected: the header says LISTENING (green), then THINKING (amber), then SPEAKING. While Jarvis talks, the little lines around the reactor jump with his voice.
@@ -157,7 +157,7 @@ Added: 2026-12-01
 
 ## 17. Settings window themes
 Added: 2026-12-01 (changes straight away since 2026-12-02)
-1. Open Settings > General. In the Look box, click "Look of this settings window". Expected: 8 choices: Jarvis (standard), Arc Reactor, Holo Glass, Tactical, Waveform, Orbit, Neon, Minimal. A new install starts on Jarvis (standard).
+1. Open Settings > Look. In the Settings window box, click "Look of this settings window". Expected: 8 choices: Jarvis (standard), Arc Reactor, Holo Glass, Tactical, Waveform, Orbit, Neon, Minimal. A new install starts on Jarvis (standard).
 2. Pick Arc Reactor and click Save. Expected: the window changes straight away (no need to close it), stays on the same page, and shows dark blue colours, a small reactor badge with "J.A.R.V.I.S" at the top left, and cyan corner brackets on each box.
 3. Repeat step 2 for each of the others. Expected:
    - Holo Glass: a glowing glass orb badge and rounded boxes with pill-shaped headings.
@@ -185,18 +185,18 @@ No graphics card needed. For step 4 you need a free GitHub account (github.com/s
 ## 19. Pop-up: smooth spinning, width and orb side
 Added: 2026-12-01
 No graphics card needed.
-1. Open Settings > General, pick the Orbit look, click Save, and say "Hey Jarvis, tell me a long story about a dragon." Watch the rings while it goes from listening to thinking to speaking. Expected: the rings turn smoothly and speed up or slow down gently, with no jumps or stutter. Try the same with Arc Reactor.
+1. Open Settings > Look, pick the Orbit look, click Save, and say "Hey Jarvis, tell me a long story about a dragon." Watch the rings while it goes from listening to thinking to speaking. Expected: the rings turn smoothly and speed up or slow down gently, with no jumps or stutter. Try the same with Arc Reactor.
 2. Right-click the tray icon and click "Move on-screen panel". Move the mouse over the panel's left or right edge. Expected: the mouse pointer turns into a left-right arrow.
 3. Drag the right edge to the right, then the left edge to the left. Expected: the panel gets wider smoothly, the text re-wraps to fill it, and the other edge stays where it was. It stops growing at a certain width, and stops shrinking at a certain width.
 4. Drag the middle of the panel. Expected: it moves (it doesn't resize). Double-click it to finish.
 5. Quit Jarvis (tray > Quit) and start it again. Say "Hey Jarvis, what time is it?" Expected: the panel is the width you left it, in the same spot.
 6. Switch to another look in Settings and Save. Expected: that look has its own normal width (each look remembers its own width).
-7. In Settings > General, set "Side of the panel the orb sits on" to Right and click "Preview". Expected: the orb is on the right and the text on the left. Save, then ask Jarvis something. Expected: same, in every look.
+7. In Settings > Look, set "Side of the panel the orb sits on" to Right and click "Preview". Expected: the orb is on the right and the text on the left. Save, then ask Jarvis something. Expected: same, in every look.
 
 ## 20. First-time setup guide
 Added: 2026-12-02
 No graphics card needed (except Ollama in step 4, see there).
-1. Pretend to be a new friend: in Settings > AI & usage, note your key somewhere safe, then remove it (or test on a second PC). Quit Jarvis and start it again. Expected: a "Welcome to Jarvis" window opens with "Hi, I'm Jarvis." and "Step 1 of 4".
+1. Pretend to be a new friend: in Settings > AI, note your key somewhere safe, then remove it (or test on a second PC). Quit Jarvis and start it again. Expected: a "Welcome to Jarvis" window opens with "Hi, I'm Jarvis." and "Step 1 of 4".
 2. Step 1: type a name, pick a personality and how it replies, click Next.
 3. Step 2: click Next with no key. Expected: a short orange line says to paste the key first. Click "Get a free key". Expected: Google's key page opens in your browser. Paste your key, click Test. Expected: a green line says the key works. Click Next.
 4. Go Back to step 2 and click "Use a different AI instead". Expected: an "AI service" list (OpenAI, Anthropic Claude, Groq, OpenRouter, Mistral, Ollama), a "Get a key" button, a key box and a Model box, and a note that web search and "listen to this" need Gemini. Ollama also says it needs a strong PC and that an AMD or NVIDIA graphics card makes it faster. If you have a key for one of them, paste it and click Test. Expected: the Model box fills with that service's models. Click "Use Google Gemini" to go back.
@@ -215,3 +215,14 @@ No graphics card needed, except "Better hearing" in step 4.
 5. On the summary, click Save. Expected: the guide closes and Settings opens on Integrations (to sign in to Spotify). On General, Morning brief is on at 07:30. On Voice, the graphics card speech option is on.
 6. In Settings, rest the mouse on "Personality", "Microphone" and the "Learn about me" switch. Expected: each shows a short description. Only "Conversation history", "Let Jarvis look at your screen" and "Wake word sensitivity" still have a "?" button.
 7. Run the first-time guide (test 20) with "Show me the extra features next" on. Expected: after Finish, the extra features guide opens. With it off, it doesn't.
+
+## 22. Settings sidebar in groups, and minimize to the tray
+Added: 2026-12-02
+No graphics card needed.
+1. Open Settings. Expected: the list on the left has two small blue headings, "JARVIS" (General, Look, Voice, AI, Memory & privacy) and "WHAT JARVIS CAN DO" (PC & games, Screen & audio, Routines, Integrations, Linked PCs), then a thin line, About, and Minecraft greyed out. Nothing is cut off at the bottom.
+2. Click AI. Expected: one list of AI services. The Google Gemini card has the key box, "Test key", "Main model" and "Backup model". Click "Test key". Expected: "Key works." Below the list are today's free requests and Smart tools.
+3. On the AI page, add OpenAI (or any service) and click "Move up" on it. Expected: the list redraws in the new order and anything you typed in the Gemini boxes is still there. Click Cancel so nothing is saved (or remove it again and Save).
+4. Click Look: the pop-up look, orb side and settings window look are there, and "Preview" works. Click Memory & privacy: your notes, "Learn about me", "What Jarvis knows" and Conversation history are there. Click Screen & audio: "Let Jarvis look at your screen", the never-screenshot list and the PC audio seconds are there.
+5. Type "screenshot" in the search box. Expected: it jumps to Screen & audio and lights up the matching lines.
+6. General > "Startup and tray": switch on "Minimize to the tray instead of the taskbar" and click Save. Click the window's minimize button (_). Expected: the window disappears and is not on the taskbar. Right-click the Jarvis tray icon > Open settings. Expected: the window comes back.
+7. Switch it off, click Save, and minimize again. Expected: the window goes to the taskbar like a normal window.

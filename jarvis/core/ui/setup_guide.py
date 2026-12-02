@@ -32,14 +32,14 @@ log = logging.getLogger(__name__)
 
 GEMINI = "gemini"
 GEMINI_KEY_URL = "https://aistudio.google.com/apikey"
-# The other AIs the guide offers (Settings > AI providers has these plus any OpenAI-compatible URL).
+# The other AIs the guide offers (Settings > AI has these plus any OpenAI-compatible URL).
 OTHER_AIS = ("openai", "anthropic", "groq", "openrouter", "mistral", "ollama")
 AI_NOTES = {
     "ollama": "Runs the AI on this PC. Needs a strong PC with plenty of RAM; a graphics card (AMD or NVIDIA) "
               "makes it much faster. Install Ollama and download a model first.",
 }
 OTHER_NOTE = ("Web search answers and \"listen to this\" need Google Gemini. "
-              "You can add it later in Settings > AI providers.")
+              "You can add it later in Settings > AI.")
 STEPS = 4
 # Hover descriptions, by the caption or button text they explain.
 TIPS = {
@@ -57,7 +57,7 @@ TIPS = {
            "never in a plain file, and never sent anywhere except that service.",
     "Test": "Checks the key with the service right now. It doesn't use up any of your free requests.",
     "switch": "Gemini isn't required. Pick OpenAI, Claude, Groq, OpenRouter, Mistral or Ollama instead. "
-              "You can add more later in Settings > AI providers.",
+              "You can add more later in Settings > AI.",
     "Microphone": "The only device I listen to. Game sound, music and Discord on other devices can't wake me.",
     "Speak to test": "This bar moves when the mic hears you. If it stays still, pick another mic.",
     "wake": "Say \"Hey Jarvis\" within 10 seconds. I show how well I heard it. If the score is too low, "

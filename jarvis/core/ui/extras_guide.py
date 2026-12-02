@@ -94,13 +94,13 @@ FEATURES = [
             "any", ANY, "I'll remember the gist of our recent conversations, even after a restart.",
             sets={"history_mode": "remember"}, off={"history_mode": "session"},
             note="This sends a short summary of recent chats to your AI service with each question. "
-                 "\"Clear history\" in Settings > Privacy & memory deletes it."),
+                 "\"Clear history\" in Settings > Memory & privacy deletes it."),
     Feature("learn_about_me", "Everyday", "Learn about me", "remember facts you mention",
             "I note lasting facts from what you say (your games, people, what you like) and use them later. "
             "Only your own words, never screen or web text. Say \"off the record\" to keep something out.",
             "any", ANY, "I'll quietly remember lasting facts you tell me, so you don't have to repeat them.",
             sets={"learn_about_me": True}, off={"learn_about_me": False},
-            note="See, change or delete every fact in Settings > Privacy & memory."),
+            note="See, change or delete every fact in Settings > Memory & privacy."),
     Feature("spotify", "Everyday", "Spotify", "play songs and playlists by voice",
             "Play, pause and pick songs, artists or your playlists by voice, and set Spotify's own volume. "
             "Needs Spotify Premium and a one-time sign-in.",

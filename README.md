@@ -47,10 +47,10 @@ Double-click **setup.bat** in that folder. It needs **Python 3.12**:
 2. A small icon appears in the tray, near the clock. You may need to click **^** to see it.
 3. The first time, a **Welcome to Jarvis** window walks you through 4 short steps: your name, your AI key (Google Gemini, or click **Use a different AI instead**), your microphone, and your city. Click **Finish**, then say **"Hey Jarvis, what time is it?"**
    To change anything later, right-click the icon and choose **Open settings**:
-   - **AI & usage** page (in the list on the left): paste your key, then click **Test key**.
+   - **AI** page (in the list on the left): paste your key, then click **Test key**.
    - **General** page: set what Jarvis calls you ("sir" by default) and how replies appear (spoken, text, or both).
    - **Voice** page: pick your **microphone**. Jarvis only ever listens to this one device, so game sound and Discord can't trigger it.
-   - **PC** page: set your home city for the weather.
+   - **PC & games** page: set your home city for the weather.
    - Not sure where something is? Type it in the **Search settings** box at the top left. Click a **?** for a short explanation.
 4. If you changed anything in Settings, click **Save**.
 
@@ -83,7 +83,7 @@ Jarvis runs on any Windows 10 or 11 PC. **No graphics card is needed** for the n
 Only these optional settings need more (each one says so in Settings, next to the option, in a grey "Hardware:" line):
 
 - **Use graphics card for speech** (Settings → Voice): a graphics card that supports DirectX 12, with about 2 GB of free video memory. AMD, Intel and NVIDIA cards all work (no CUDA needed).
-- **Ollama (local)** (Settings → AI providers): runs the AI on your own PC, so it needs a strong graphics card with 8 GB or more of video memory: NVIDIA, or an AMD Radeon card that Ollama supports. Without one it is very slow.
+- **Ollama (local)** (Settings → AI): runs the AI on your own PC, so it needs a strong graphics card with 8 GB or more of video memory: NVIDIA, or an AMD Radeon card that Ollama supports. Without one it is very slow.
 - **"Clip that" with OBS:** any PC that runs OBS. OBS is lighter on games if it records with your graphics card's encoder (NVIDIA NVENC, AMD AMF or Intel Quick Sync).
 
 Settings → About shows the same list.
@@ -103,7 +103,7 @@ Settings → About shows the same list.
 | "How do I beat this boss?" (in a game) | Looks at the game window and answers |
 | "Listen to this, what song is it?" | Records your PC's sound for 15 s and answers |
 | "Remember my locker code is 1234" | Saves a note on your PC. "What did I ask you to remember?" reads them back |
-| "What do you know about me?" | With **Learn about me** on (Settings → General), Jarvis picks up lasting facts from what you say (your games, people, likes) and uses them later. "Forget that my dog is called Max" removes one; say "off the record" to keep a sentence out |
+| "What do you know about me?" | With **Learn about me** on (Settings → Memory & privacy), Jarvis picks up lasting facts from what you say (your games, people, likes) and uses them later. "Forget that my dog is called Max" removes one; say "off the record" to keep a sentence out |
 | "Clip that" | Saves the last stretch of gameplay with OBS. Settings → Integrations → OBS explains the setup |
 | "Is the laptop on?" / "Tell the living room dinner's ready" | Only if you link Jarvis PCs in your home (Settings → Linked PCs, off by default). The other PC says "Message from Gaming PC: dinner's ready." |
 | "Stop" | Stops Jarvis talking. Pressing Right Ctrl does the same |
@@ -148,7 +148,7 @@ Free AI keys allow only a certain number of questions per minute and per day.
 
 - When the main model runs out, Jarvis switches to a lighter backup model and says so.
 - When both run out, it says **"I've hit my limit"**. Wait a minute, or until the daily reset.
-- The settings window shows how many questions you've used today. You can add other AI services as backups on the **AI providers** tab.
+- The settings window shows how many questions you've used today. You can add other AI services as backups on the **AI** page.
 
 ---
 

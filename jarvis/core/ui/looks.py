@@ -1,4 +1,4 @@
-"""The looks of the on-screen panel (Settings > General > "Look of the on-screen panel").
+"""The looks of the on-screen panel (Settings > Look > "Look of the on-screen panel").
 
 Every look is painted with Pillow, drawn at twice the size and scaled down, so edges, rings and glows
 are smooth (no jagged pixels). A look paints its still parts once per text/state change (render) and
