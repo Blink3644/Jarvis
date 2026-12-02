@@ -94,6 +94,7 @@ class Link:
         self._identity_loader = identity_loader or ident.load_or_create
         self.handlers: dict[str, tuple] = {}         # type -> (permission, fn, parts, ready)
         self._bulk_busy = False
+        self.extras: dict[str, callable] = {}         # module hooks for the settings page (e.g. send a jumpscare)
         self.me: ident.Identity | None = None
         self.name = ""
         self.port = 0              # the port we listen on (real one once open)

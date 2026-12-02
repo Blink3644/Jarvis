@@ -131,3 +131,109 @@ def limit_volume(pcm: np.ndarray, volume: int) -> np.ndarray:
     """Scale samples to the receiver's volume limit (0-100 %)."""
     v = max(0, min(100, int(volume)))
     return np.clip(pcm.astype(np.int32) * v // 100, -32768, 32767).astype(np.int16)
+
+
+# ---------- receiving ----------
+def make_handler(registry, clock=time.monotonic):
+    """(ready, handle) for link.on(). ready runs before any data is accepted."""
+    state = {"last": -1e9}
+    lock = threading.Lock()
+
+    def ready(peer):
+        if registry.is_muted():
+            return "muted"
+        if clock() - state["last"] < COOLDOWN_S:
+            return "busy"
+        return None
+
+    def handle(peer, body, blobs):
+        with lock:
+            if ready(peer):
+                return "error", {"code": "busy", "message": ""}
+            try:
+                img = read_image(blobs.get("image"))
+            except BadMedia as e:
+                log.info("jumpscare from %s refused: %s", peer.name, e)
+                return "error", {"code": "bad_message", "message": ""}
+            pcm = None
+            if blobs.get("sound"):
+                try:
+                    pcm = read_sound(blobs["sound"])
+                except BadMedia as e:
+                    log.info("jumpscare sound from %s refused (picture still shown): %s", peer.name, e)
+            state["last"] = clock()
+        size = effective_size(body.get("size"), peer.scare_max_size)
+        see_through = max(0, min(SEE_THROUGH_MAX, int(body.get("see_through", 30))))
+        log.info("jumpscare from %s", peer.name)
+        registry.ui_event("jumpscare", {"image": img, "size": size, "see_through": see_through})
+        if pcm is not None and peer.scare_volume > 0:
+            registry.play_sound(limit_volume(pcm, peer.scare_volume))
+        return "ok", {}
+    return ready, handle
+
+
+# ---------- sending (settings window) ----------
+def _prepare(image_path, sound_path):
+    if not image_path:
+        raise BadMedia("Choose a picture first.")
+    try:
+        image = prepare_image(image_path)
+    except Exception:
+        log.info("jumpscare: picture unreadable", exc_info=True)
+        raise BadMedia("I couldn't open that picture. Try a PNG or JPG.") from None
+    sound = None
+    if sound_path:
+        try:
+            sound = prepare_sound(sound_path)
+        except Exception:
+            log.info("jumpscare: sound unreadable", exc_info=True)
+            raise BadMedia("I couldn't open that sound. Try an MP3 or WAV.") from None
+    return image, sound
+
+
+def send_jumpscare(device_id: str, image_path, sound_path, size: str, see_through: int) -> str:
+    """Send one scare. Returns a plain sentence for the settings card; never raises."""
+    from jarvis.core.link import LinkError, link
+    try:
+        image, sound = _prepare(image_path, sound_path)
+    except BadMedia as e:
+        return str(e)
+    peer = link.store.get(device_id)
+    if not peer:
+        return "Pick a paired PC to send it to."
+    parts = {"image": image, **({"sound": sound} if sound else {})}
+    body = {"size": size if size in SIZES else "medium",
+            "see_through": max(0, min(SEE_THROUGH_MAX, int(see_through)))}
+    try:
+        link.send_bulk(device_id, "jumpscare", body, parts)
+    except LinkError as e:
+        return str(e)
+    except Exception:
+        log.exception("jumpscare send failed")
+        return f"Sending to {peer.name} failed. Details are in the log."
+    return f"Sent to {peer.name}."
+
+
+def make_preview(registry):
+    def preview(image_path, sound_path, size: str, see_through: int) -> str:
+        """Show it on this PC exactly as it's sent (receiver limits aside)."""
+        try:
+            image, sound = _prepare(image_path, sound_path)
+            img, pcm = read_image(image), (read_sound(sound) if sound else None)
+        except BadMedia as e:
+            return str(e)
+        registry.ui_event("jumpscare", {"image": img, "size": size if size in SIZES else "medium",
+                                        "see_through": max(0, min(SEE_THROUGH_MAX, int(see_through)))})
+        if pcm is not None:
+            registry.play_sound(limit_volume(pcm, 40))
+        return "Showing it here. Press Esc to close it."
+    return preview
+
+
+def register(registry, cfg) -> None:
+    from jarvis.core.link import link
+    ready, handle = make_handler(registry)
+    link.on("jumpscare", "jumpscare", handle, parts={"image": IMAGE_MAX_BYTES, "sound": SOUND_MAX_BYTES},
+            ready=ready)
+    link.extras["jumpscare_send"] = send_jumpscare
+    link.extras["jumpscare_preview"] = make_preview(registry)

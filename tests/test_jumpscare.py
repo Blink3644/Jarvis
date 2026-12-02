@@ -3,6 +3,7 @@ import io
 import struct
 import wave
 import zlib
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -168,3 +169,115 @@ def test_limit_volume():
     assert js.limit_volume(pcm, 50).tolist() == [16383, -16384, 500]
     assert not js.limit_volume(pcm, 0).any()
     assert js.limit_volume(pcm, 100).tolist() == pcm.tolist()
+
+
+# ---------- receive + send over a real link (two Link objects on 127.0.0.1) ----------
+from tests.test_link import _make, _pair  # noqa: E402
+from jarvis.core.registry import Registry  # noqa: E402
+
+
+@pytest.fixture
+def scare(tmp_path, monkeypatch):
+    """a = the pranked PC (receiver), b = the sender. Returns (a, b, events, sounds, clock, files)."""
+    import jarvis.core.link as core_link
+    a, b = _make(tmp_path, "Gaming"), _make(tmp_path, "Laptop")
+    _pair(a, b)
+    events, sounds, clock = [], [], [1000.0]
+    reg = Registry()
+    reg.ui_event = lambda name, data: events.append((name, data))
+    reg.play_sound = sounds.append
+    reg.is_muted = lambda: False
+    ready, handle = js.make_handler(reg, clock=lambda: clock[0])
+    a.on("jumpscare", "jumpscare", handle, parts={"image": js.IMAGE_MAX_BYTES, "sound": js.SOUND_MAX_BYTES},
+         ready=ready)
+    monkeypatch.setattr(core_link, "link", b)
+    img = Image.new("RGBA", (400, 300), (255, 0, 0, 255))
+    img.putpixel((0, 0), (0, 0, 0, 0))
+    (tmp_path / "face.png").write_bytes(_png(img))
+    (tmp_path / "scream.wav").write_bytes(_wav(np.full(2400, 20000, np.int16)))
+    files = SimpleNamespace(img=tmp_path / "face.png", snd=tmp_path / "scream.wav")
+    yield a, b, events, sounds, clock, files, reg
+    a.stop()
+    b.stop()
+
+
+
+def _allow(a, on=True):
+    a.store.set_permission(a.store.all()[0].device_id, "jumpscare", on)
+    return a.store.all()[0].device_id
+
+
+def _bid(b):
+    return b.store.all()[0].device_id
+
+
+def test_scare_off_by_default(scare):
+    a, b, events, sounds, clock, f, _ = scare
+    msg = js.send_jumpscare(_bid(b), f.img, None, "fit", 30)
+    assert "doesn't allow" in msg and events == []
+
+
+def test_scare_end_to_end_with_receiver_limits(scare):
+    a, b, events, sounds, clock, f, _ = scare
+    _allow(a)
+    assert js.send_jumpscare(_bid(b), f.img, f.snd, "fit", 30) == "Sent to Gaming."
+    (name, data), = events
+    assert name == "jumpscare" and data["size"] == "medium" and data["see_through"] == 30   # capped by receiver
+    assert data["image"].mode == "RGBA" and data["image"].getpixel((0, 0))[3] == 0          # transparency kept
+    assert len(sounds) == 1 and int(np.abs(sounds[0]).max()) == 20000 * 40 // 100        # volume limit 40 %
+
+
+def test_scare_volume_zero_plays_nothing(scare):
+    a, b, events, sounds, clock, f, _ = scare
+    pid = _allow(a)
+    a.store.set_scare_limits(pid, max_size="fit", volume=0)
+    assert js.send_jumpscare(_bid(b), f.img, f.snd, "fit", 80).startswith("Sent")
+    assert events[0][1]["size"] == "fit" and sounds == []
+
+
+def test_scare_cooldown(scare):
+    a, b, events, sounds, clock, f, _ = scare
+    _allow(a)
+    assert js.send_jumpscare(_bid(b), f.img, None, "small", 0).startswith("Sent")
+    clock[0] += 10
+    assert "Wait" in js.send_jumpscare(_bid(b), f.img, None, "small", 0)
+    clock[0] += 21
+    assert js.send_jumpscare(_bid(b), f.img, None, "small", 0).startswith("Sent")
+    assert len(events) == 2
+
+
+def test_scare_muted_refused(scare):
+    a, b, events, sounds, clock, f, reg = scare
+    _allow(a)
+    reg.is_muted = lambda: True
+    assert "muted" in js.send_jumpscare(_bid(b), f.img, None, "small", 0)
+    assert events == []
+
+
+def test_bad_sound_still_shows_picture(scare):
+    a, b, events, sounds, clock, f, _ = scare
+    _allow(a)
+    ready, handle = js.make_handler(SimpleNamespace(is_muted=lambda: False, ui_event=lambda *x: events.append(x),
+                                                    play_sound=sounds.append))
+    peer = a.store.all()[0]
+    rt, _ = handle(peer, {"size": "small", "see_through": 10},
+                   {"image": _png(Image.new("RGBA", (10, 10))), "sound": b"not a sound"})
+    assert rt == "ok" and len(events) == 1 and sounds == []
+    rt, rb = handle(peer, {"size": "small", "see_through": 10}, {"image": b"junk"})
+    assert rt == "error"
+
+
+def test_send_jumpscare_plain_errors(scare, tmp_path):
+    a, b, events, sounds, clock, f, _ = scare
+    _allow(a)
+    assert js.send_jumpscare(_bid(b), None, None, "fit", 30) == "Choose a picture first."
+    (tmp_path / "x.png").write_text("nope")
+    assert "couldn't open that picture" in js.send_jumpscare(_bid(b), tmp_path / "x.png", None, "fit", 30)
+    assert "couldn't open that sound" in js.send_jumpscare(_bid(b), f.img, tmp_path / "x.png", "fit", 30)
+    assert events == []
+
+
+def test_preview_shows_here(scare):
+    a, b, events, sounds, clock, f, reg = scare
+    msg = js.make_preview(reg)(f.img, f.snd, "fit", 30)
+    assert "Esc" in msg and events[0][1]["size"] == "fit" and len(sounds) == 1
