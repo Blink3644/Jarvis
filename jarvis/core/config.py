@@ -51,6 +51,7 @@ DEFAULTS = {
     "listen_max_s": 120,              # hard maximum for listen_to_audio (seconds)
     "hint_words": [],                 # extra words to help speech recognition (names, jargon)
     "tts_voice": "en-GB-RyanNeural",
+    "gemini_tts_voice": "Charon",     # Gemini prebuilt voice used by tts_voice "jamaican-gemini"
     "followup_seconds": 5,            # keep listening after a reply; 0 = off
     "max_record_seconds": 15,
     "end_silence_ms": 800,

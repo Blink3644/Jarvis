@@ -123,7 +123,8 @@ Runs on the CPU: no graphics card needed. The first use downloads about 115 MB, 
 2. Say: "Hey Jarvis, what time is it?" Expected: a reply in light Patois on screen that's easy to read, in normal spelling like "Wah gwaan, boss! It's 3 o'clock." (not sound-it-out spellings like "kompyuuta" or "tudeh"). The first reply or two may still be in the normal British voice while the Jamaican voice downloads (up to a minute or two).
 3. After a minute, say: "Hey Jarvis, set a timer for 10 minutes." Expected: a Jamaican-accented voice answers, and the spoken words start within about 3 seconds of you finishing. Tell the owner which words were hard to understand.
 4. Say: "Hey Jarvis, set the volume to 40 and take a screenshot." Then: "Hey Jarvis, remember my keys are in the car." Expected: "40", "volume" and "screenshot" are easy to understand (these words were respelled on 2026-12-01). Say "remember" twice more: Jarvis may say it a slightly different way each time, which is on purpose.
-5. Settings: put Personality back to "Butler" and the voice back to "en-GB-RyanNeural", then Save. Expected: Jarvis sounds normal again.
+5. (Added 2026-12-02) Say: "Hey Jarvis, what's the weather like, and is it going to rain?" Expected: the Jamaican voice takes a short breath-like pause at the comma instead of running everything together, sounds livelier than before (pitch goes up and down), and is no louder than the British voice.
+6. Settings: put Personality back to "Butler" and the voice back to "en-GB-RyanNeural", then Save. Expected: Jarvis sounds normal again.
 
 ## 14. Hardware notes next to settings
 Added: 2026-12-01
@@ -226,3 +227,13 @@ No graphics card needed.
 5. Type "screenshot" in the search box. Expected: it jumps to Screen & audio and lights up the matching lines.
 6. General > "Startup and tray": switch on "Minimize to the tray instead of the taskbar" and click Save. Click the window's minimize button (_). Expected: the window disappears and is not on the taskbar. Right-click the Jarvis tray icon > Open settings. Expected: the window comes back.
 7. Switch it off, click Save, and minimize again. Expected: the window goes to the taskbar like a normal window.
+
+## 23. Jamaican voice from Gemini (online)
+Added: 2026-12-02
+Needs internet and a Gemini key. No graphics card needed.
+1. Settings > Personality: "Jamaican (light Patois)". Voice: pick "jamaican-gemini". Click Save.
+2. Say: "Hey Jarvis, what's the weather like, and should I bring a jacket?" Expected: a clean, natural Jamaican-accented voice (no buzz) starts within about 3 seconds and reads the whole reply.
+3. Ask 3 more questions. Expected: each reply is spoken in the same voice without long gaps between sentences.
+4. Unplug the internet (or turn Wi-Fi off) and ask: "Hey Jarvis, what time is it?" Expected: Jarvis still answers out loud in the local Jamaican voice (or says it's offline), it doesn't go silent or freeze.
+5. Put the voice back to what you like and Save.
+

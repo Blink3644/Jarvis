@@ -290,6 +290,22 @@
   A dash inside a long word ("taim-a", "ap-li-kie-shan") tends to help. Phrasing matters too: "di myuuzik a
   plie nou" / "mi staat di myuuzik" were clearer than "mi a plie di myuuzik". Still weak: "skriinshat"
   ("shat"), "wan nyuu" (new).
+- Naturalness (round 4, 2026-12-02): research report in the project files ("Why the Jamaican voice sounds
+  robotic"). The model itself is the main limit (one narrator reading the Bible, 16 kHz). Jarvis made it
+  worse in 3 ways, now fixed in `jamaican.py`: noise 0.4/0.5 flattened pitch and rhythm (now the model's
+  0.667/0.8, owner's pick), punctuation was dropped (now `phrases()` splits at , ; : and adds 0.2 s
+  pauses), and straight-line 16->24 kHz resampling dulled the treble (now windowed-sinc `resample()`).
+  Per-phrase loudness evening made it too loud, so it's not used. Owner: better but "still not where I
+  want it"; next step depends on what still sounds off (rhythm, muffled, buzzy, thin, words).
+  Staging the 114 MB model to the cloud times out; clips were made on the owner's PC by Remote Control.
+- Gemini voice (round 5, 2026-12-02): owner compared Chatterbox re-voicing (CPU, 2x slower than real
+  time, "sounds really bad") with Gemini speech + a Jamaican-accent prompt and picked Gemini. Built as
+  voice `jamaican-gemini` (`voice/gemini_tts.py`): v1beta API (speechConfig is rejected on the default
+  endpoint), prebuilt voice `gemini_tts_voice` (default Charon). Free limits aren't published; measured
+  ~100 requests/day and ~10/min per speech model, so the Speaker joins queued sentences into one request,
+  a model that answers 429 is skipped until midnight Pacific (60 s for per-minute), and the local
+  `jamaican` voice takes over when all are used up or offline. Owner still wants a LOCAL voice as good as
+  Gemini; that search continues (Chatterbox VC rejected).
 - How clips were made: the model is too big to copy to the cloud, so short scripts ran on the owner's PC in
   `dist\voice_research\` (gitignored), importing `jamaican.py` unchanged. Each clip = options 1-3, with 1-3
   beeps before each option.
