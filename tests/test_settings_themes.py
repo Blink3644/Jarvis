@@ -70,3 +70,35 @@ def test_wave_line_is_segmented_and_louder_in_the_middle():
     mid = max(h for _x, h, _c in bars[40:60])
     edge = max(h for _x, h, _c in bars[:10])
     assert mid > edge and all(2 <= h <= 8 for _x, h, _c in bars)
+
+
+def test_saving_a_new_theme_redraws_the_open_window(monkeypatch):
+    import pytest
+    from jarvis.core import secrets
+    from jarvis.core.ui import settings_window as sw
+    monkeypatch.setattr(secrets, "get_api_key", lambda: None)
+    try:
+        win = sw.SettingsWindow(None, dict(config.DEFAULTS), {}, hidden=True)
+    except Exception as e:  # no display / Tk problem
+        pytest.skip(f"Tk unavailable: {e}")
+    try:
+        assert win.look == "standard"
+        win.show_page("About")
+        old_status = win.status
+        win.vars["settings_theme"].set(st.LABELS["neon"])
+        win.save()
+        assert win.look == "neon" and win.cfg["settings_theme"] == "neon"
+        assert win.page == "About"                         # stays on the page you were on
+        assert win.status is not old_status and win.status.winfo_exists()
+        assert win.status.cget("text") == "Saved."
+        assert style.CARD_BG == (st.THEMES["neon"][0]["CARD_BG"],) * 2
+        assert win.vars["settings_theme"].get() == st.LABELS["neon"]
+        assert config.load()["settings_theme"] == "neon"
+        win.save()                                         # same theme again: no redraw
+        assert win.status.winfo_exists()
+        win.vars["settings_theme"].set(st.LABELS["standard"])
+        win.save()
+        assert win.look == "standard" and style.ACCENT == style.STANDARD["ACCENT"]
+    finally:
+        st.apply("standard")
+        win.close()

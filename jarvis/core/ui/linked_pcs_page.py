@@ -78,8 +78,8 @@ class LinkedPage:
     # ---- refresh
     def _poll(self):
         try:
-            if not self.sw.win.winfo_exists():
-                return
+            if not self.sw.win.winfo_exists() or getattr(self.sw, "linked_page", self) is not self:
+                return                  # window closed, or redrawn in a new theme (a new page took over)
         except Exception:
             return
         try:
