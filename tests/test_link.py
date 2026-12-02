@@ -420,6 +420,23 @@ def test_linked_page_builds_with_fake_widgets(monkeypatch, tmp_path):
     assert said and "Turn on" in said[-1]                # link is off: plain message, no crash
     p._set_perm("d1", "intercom", False)
     assert not lk.store.get("d1").allows("intercom")
+    assert not hasattr(p, "scare_target")               # no jumpscare module loaded: no card
+    lk.extras["jumpscare_send"] = lambda *a: "Sent to Laptop."
+    lk.extras["jumpscare_preview"] = lambda *a: "Showing it here."
+    lk.store.set_permission("d1", "jumpscare", True)
+    p = page.LinkedPage(sw, mock.MagicMock())
+    p.refresh()
+    p.scare_size.get.return_value = "Fit to screen"
+    p.scare_see.get.return_value = 30.0
+    p._send_scare()
+    assert said[-1] == "Choose a picture first."
+    p.scare_picture = "face.png"
+    p.scare_target.get.return_value = "Laptop"
+    assert p._scare_choice() == ("fit", 30) and p.scare_to == {"Laptop": "d1"}
+    p._preview_scare()
+    assert said[-1] == "Showing it here."
+    p._set_scare_limits("d1", max_size="fit", volume=80)
+    assert (lk.store.get("d1").scare_max_size, lk.store.get("d1").scare_volume) == ("fit", 80)
     p._remove("d1", "Laptop")
     assert lk.store.all() == []
 

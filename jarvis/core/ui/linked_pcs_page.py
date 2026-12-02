@@ -1,4 +1,4 @@
-"""Settings > Linked PCs (Jarvis Link v1: presence + intercom).
+"""Settings > Linked PCs (Jarvis Link: presence, intercom, jumpscares).
 
 The only place where the link is turned on, PCs are paired or removed, and per-PC permissions are set.
 Nothing here can be done by voice. Pairing and permission changes save straight away (they aren't
@@ -15,6 +15,9 @@ from . import style
 log = logging.getLogger(__name__)
 
 POLL_MS = 1500
+SIZE_LABELS = {"small": "Small", "medium": "Medium", "fit": "Fit to screen"}
+PICTURE_TYPES = [("Pictures", "*.png *.jpg *.jpeg *.gif *.webp *.bmp"), ("All files", "*.*")]
+SOUND_TYPES = [("Sounds", "*.mp3 *.wav *.ogg *.flac"), ("All files", "*.*")]
 
 
 class LinkedPage:
@@ -70,10 +73,143 @@ class LinkedPage:
                   color="gray60")
         self.paired_box = ctk.CTkFrame(p, fg_color="transparent")
         self.paired_box.pack(fill="x", padx=8)
+        self.scare_picture = self.scare_sound = None
+        self.scare_to = {}                      # shown name -> device id
+        if link.extras.get("jumpscare_send"):
+            self._scare_card(page)
         self._shown = (None, None)
         self.busy = False
         link.recheck()
         self._poll()
+
+    def _scare_card(self, page):
+        """Send a jumpscare: a picture (and optional sound) pops up on another PC, as in the mockup."""
+        sw, ctk = self.sw, self.ctk
+        p = sw._section(page, "Send a jumpscare")
+        sw._label(p, "A prank: your picture pops up on the other PC, partly see-through, for a few seconds. "
+                     "Only works if that PC turned on Jumpscares for this PC (under its Paired PCs). Transparent "
+                     "PNGs keep their see-through parts. No graphics card needed.", color="gray60", wrap=640)
+
+        def row(text):
+            r = ctk.CTkFrame(p, fg_color="transparent")
+            r.pack(fill="x", padx=8, pady=3)
+            ctk.CTkLabel(r, text=text, anchor="w", width=150).pack(side="left")
+            return r
+        r = row("Send to")
+        self.scare_target = ctk.CTkOptionMenu(r, values=["(no PCs paired)"], width=220)
+        self.scare_target.pack(side="left")
+        r = row("Picture")
+        ctk.CTkButton(r, text="Choose picture...", width=140, **style.SECONDARY,
+                      command=self._choose_picture).pack(side="left")
+        self.scare_thumb = ctk.CTkLabel(r, text="", width=96)
+        self.scare_thumb.pack(side="left", padx=8)
+        r = row("Sound (optional)")
+        ctk.CTkButton(r, text="Choose sound...", width=140, **style.SECONDARY,
+                      command=self._choose_sound).pack(side="left")
+        ctk.CTkButton(r, text="Clear", width=60, **style.SECONDARY,
+                      command=self._clear_sound).pack(side="left", padx=6)
+        self.scare_sound_label = ctk.CTkLabel(r, text="(none)", anchor="w", text_color=style.MUTED)
+        self.scare_sound_label.pack(side="left", padx=4)
+        r = row("Size")
+        self.scare_size = ctk.CTkSegmentedButton(r, values=list(SIZE_LABELS.values()))
+        self.scare_size.set(SIZE_LABELS["fit"])
+        self.scare_size.pack(side="left")
+        r = row("See-through")
+        self.scare_see = ctk.CTkSlider(r, from_=0, to=80, number_of_steps=16, width=220,
+                                       command=lambda v: self.scare_see_label.configure(text=f"{int(v)} %"))
+        self.scare_see.set(30)
+        self.scare_see.pack(side="left")
+        self.scare_see_label = ctk.CTkLabel(r, text="30 %", width=50)
+        self.scare_see_label.pack(side="left", padx=6)
+        r = ctk.CTkFrame(p, fg_color="transparent")
+        r.pack(fill="x", padx=8, pady=(6, 4))
+        ctk.CTkButton(r, text="Send jumpscare", width=150, command=self._send_scare).pack(side="right")
+        ctk.CTkButton(r, text="Preview here", width=120, **style.SECONDARY,
+                      command=self._preview_scare).pack(side="right", padx=6)
+        sw._label(p, "Exclusive-fullscreen games can hide it; borderless or windowed works. On the other PC, "
+                     "Esc closes it and it fades out by itself.", color="gray60", wrap=640)
+
+    def _scare_targets(self, peers):
+        if not hasattr(self, "scare_target"):
+            return
+        self.scare_to = {name: dev for dev, name, *_ in peers}
+        names = list(self.scare_to) or ["(no PCs paired)"]
+        self.scare_target.configure(values=names)
+        if self.scare_target.get() not in names:
+            self.scare_target.set(names[0])
+
+    def _ask_file(self, title, types):
+        from tkinter import filedialog
+        return filedialog.askopenfilename(parent=self.sw.win, title=title, filetypes=types) or None
+
+    def _choose_picture(self):
+        path = self._ask_file("Choose a picture", PICTURE_TYPES)
+        if not path:
+            return
+        try:
+            from PIL import Image, ImageChops, ImageDraw
+            with Image.open(path) as im:
+                im.seek(0)
+                im = im.convert("RGBA")
+                im.thumbnail((192, 128), Image.LANCZOS)          # 2x, so it stays sharp at 150-200 % scaling
+            w, h = im.size
+            mask = Image.new("L", (w * 2, h * 2), 0)              # rounded corners, smoothed (no jagged edge)
+            ImageDraw.Draw(mask).rounded_rectangle((0, 0, w * 2 - 1, h * 2 - 1), radius=24, fill=255)
+            im.putalpha(ImageChops.multiply(im.getchannel("A"), mask.resize((w, h), Image.LANCZOS)))
+            size = (max(1, w // 2), max(1, h // 2))
+            self.scare_thumb.configure(image=self.ctk.CTkImage(light_image=im, dark_image=im, size=size), text="")
+            self.scare_picture = path
+        except Exception:
+            log.info("jumpscare picture unreadable", exc_info=True)
+            self.sw._say("I couldn't open that picture. Try a PNG or JPG.")
+
+    def _choose_sound(self):
+        path = self._ask_file("Choose a sound", SOUND_TYPES)
+        if path:
+            import os
+            self.scare_sound = path
+            self.scare_sound_label.configure(text=os.path.basename(path)[:40] + " (first 5 s)")
+
+    def _clear_sound(self):
+        self.scare_sound = None
+        self.scare_sound_label.configure(text="(none)")
+
+    def _scare_choice(self):
+        label = self.scare_size.get()
+        size = next((k for k, v in SIZE_LABELS.items() if v == label), "fit")
+        return size, int(self.scare_see.get())
+
+    def _preview_scare(self):
+        if not self.scare_picture:
+            return self.sw._say("Choose a picture first.")
+        size, see = self._scare_choice()
+        self.sw._say(link.extras["jumpscare_preview"](self.scare_picture, self.scare_sound, size, see))
+
+    def _send_scare(self):
+        if not self.scare_picture:
+            return self.sw._say("Choose a picture first.")
+        dev = self.scare_to.get(self.scare_target.get())
+        if not dev:
+            return self.sw._say("Pair a PC first, then pick it under Send to.")
+        if self.busy:
+            return
+        size, see = self._scare_choice()
+        picture, sound = self.scare_picture, self.scare_sound
+        self.busy = True
+        self.sw._say("Sending...")
+
+        def work():
+            try:
+                msg = link.extras["jumpscare_send"](dev, picture, sound, size, see)
+            except Exception:
+                log.exception("jumpscare send failed")
+                msg = "Sending failed. Details are in the log."
+
+            def done():
+                self.busy = False
+                self.sw._say(msg)
+            self.sw._later(done)
+        threading.Thread(target=work, name="link-scare", daemon=True).start()
 
     # ---- refresh
     def _poll(self):
@@ -110,6 +246,7 @@ class LinkedPage:
         if (found, peers) != self._shown:
             self._shown = (found, peers)
             self._draw(found, peers)
+            self._scare_targets(peers)
 
     def _draw(self, found, peers):
         ctk = self.ctk
@@ -141,6 +278,8 @@ class LinkedPage:
                 ctk.CTkSwitch(box, text=text, variable=v, onvalue=True, offvalue=False,
                               command=lambda d=dev, k=perm, var=v: self._set_perm(d, k, var.get())
                               ).pack(anchor="w", padx=16, pady=2)
+                if perm == "jumpscare" and pdict.get(perm):
+                    self._scare_limits_rows(box, dev)
 
     # ---- actions
     def _show_code(self):
@@ -180,6 +319,35 @@ class LinkedPage:
                 self.refresh()
             self.sw._later(done)
         threading.Thread(target=work, name="link-pair", daemon=True).start()
+
+    def _scare_limits_rows(self, box, dev):
+        """Under an enabled Jumpscares switch: this PC's own limits for that PC's scares."""
+        ctk = self.ctk
+        peer = link.store.get(dev)
+        if not peer:
+            return
+        r = ctk.CTkFrame(box, fg_color="transparent")
+        r.pack(fill="x", padx=40, pady=2)
+        ctk.CTkLabel(r, text="Biggest size allowed", anchor="w", width=170).pack(side="left")
+        seg = ctk.CTkSegmentedButton(r, values=list(SIZE_LABELS.values()),
+                                     command=lambda label, d=dev: self._set_scare_limits(
+                                         d, max_size=next(k for k, v in SIZE_LABELS.items() if v == label)))
+        seg.set(SIZE_LABELS[peer.scare_max_size])
+        seg.pack(side="left")
+        r = ctk.CTkFrame(box, fg_color="transparent")
+        r.pack(fill="x", padx=40, pady=(2, 6))
+        ctk.CTkLabel(r, text="Sound volume limit", anchor="w", width=170).pack(side="left")
+        val = ctk.CTkLabel(r, text=f"{peer.scare_volume} %", width=50)
+        sl = ctk.CTkSlider(r, from_=0, to=100, number_of_steps=20, width=200,
+                           command=lambda v, lab=val: lab.configure(text=f"{int(v)} %"))
+        sl.set(peer.scare_volume)
+        sl.pack(side="left")
+        val.pack(side="left", padx=6)
+        sl.bind("<ButtonRelease-1>", lambda e, d=dev, s=sl: self._set_scare_limits(d, volume=int(s.get())))
+
+    def _set_scare_limits(self, device_id, max_size=None, volume=None):
+        link.store.set_scare_limits(device_id, max_size=max_size, volume=volume)
+        self.sw._say("Saved.")
 
     def _set_perm(self, device_id, perm, on):
         link.store.set_permission(device_id, perm, on)
