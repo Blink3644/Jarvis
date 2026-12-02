@@ -44,6 +44,7 @@ You need: for step 1 only, Google Calendar connected in Settings > Integrations 
 2. Settings > General: switch on "Morning brief", set the time to 2 minutes from now (for example 14:05), click Save. Expected: at that time Jarvis says the greeting and the weather (and calendar/ClickUp items if set up).
 3. Say: "Hey Jarvis, remind me to stretch in 2 minutes." Expected: after 2 minutes Jarvis says the reminder.
 4. Say: "Hey Jarvis, remind me to check the oven in 5 minutes." Quit Jarvis from the tray, wait 6 minutes, start it again. Expected: Jarvis says "While I was off..." and the reminder.
+5. Settings > General: switch "Morning brief" off and click Save. Say: "Hey Jarvis, give me my morning brief." Expected: Jarvis still says the greeting and the weather (and calendar/ClickUp items if set up), at any time of day. Switching "Morning brief" back on afterwards still gives the automatic one at its time. (Added 2026-12-02.)
 
 ## 4. Gemini Live voice mode (experimental)
 Added: 2026-11-17

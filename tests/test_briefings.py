@@ -172,6 +172,44 @@ def test_morning_brief_once_a_day(tmp_path):
     assert b2.tick() == []
 
 
+def test_brief_on_request_works_with_automatic_brief_off(tmp_path):
+    cfg = dict(config.DEFAULTS)
+    assert not cfg["morning_brief"]
+    seen = []
+    ask = briefings.make_get_morning_brief(
+        cfg, brief_fn=lambda c, n: seen.append(n) or "Good evening, sir. Your calendar is clear today.",
+        now_fn=lambda: dt.datetime(2026, 11, 19, 21, 0))
+    out = ask()
+    assert out["brief"] == "Good evening, sir. Your calendar is clear today."
+    assert seen == [dt.datetime(2026, 11, 19, 21, 0)]
+    # asking doesn't use up the automatic brief: it still comes at its time
+    cfg.update(morning_brief=True, morning_brief_time="08:00")
+    b, said = _briefings(cfg, [dt.datetime(2026, 11, 20, 8, 1, tzinfo=TZ)], tmp_path)
+    ask()
+    assert b.tick() == ["Good morning, sir."]
+
+
+def test_brief_on_request_failure_is_friendly():
+    def boom(c, n):
+        raise RuntimeError("no network")
+    out = briefings.make_get_morning_brief({}, brief_fn=boom)()
+    assert "error" in out and "no network" not in out["error"]
+
+
+def test_brief_tool_registered_read_only_and_picked():
+    reg = Registry()
+    reg.announce = lambda t: None
+    b = briefings.register(reg, dict(config.DEFAULTS))
+    b.stop()
+    t = reg.tools["get_morning_brief"]
+    assert not t.side_effect and t.brings_data and t.available is None
+    for topic in briefings.TOPICS:
+        reg.add_topic(*topic)
+    for said in ("Hey Jarvis, give me my morning brief", "what's my briefing", "give me the rundown"):
+        picked = reg.pick_tools(said)
+        assert picked is None or "get_morning_brief" in picked, said
+
+
 def test_settings_build_cfg():
     base = dict(config.DEFAULTS)
     assert not base["morning_brief"] and not base["calendar_headsup"]
