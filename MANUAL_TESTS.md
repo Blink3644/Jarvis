@@ -191,3 +191,25 @@ No graphics card needed.
 5. Quit Jarvis (tray > Quit) and start it again. Say "Hey Jarvis, what time is it?" Expected: the panel is the width you left it, in the same spot.
 6. Switch to another look in Settings and Save. Expected: that look has its own normal width (each look remembers its own width).
 7. In Settings > General, set "Side of the panel the orb sits on" to Right and click "Preview". Expected: the orb is on the right and the text on the left. Save, then ask Jarvis something. Expected: same, in every look.
+
+## 20. First-time setup guide
+Added: 2026-12-02
+No graphics card needed (except Ollama in step 4, see there).
+1. Pretend to be a new friend: in Settings > AI & usage, note your key somewhere safe, then remove it (or test on a second PC). Quit Jarvis and start it again. Expected: a "Welcome to Jarvis" window opens with "Hi, I'm Jarvis." and "Step 1 of 4".
+2. Step 1: type a name, pick a personality and how it replies, click Next.
+3. Step 2: click Next with no key. Expected: a short orange line says to paste the key first. Click "Get a free key". Expected: Google's key page opens in your browser. Paste your key, click Test. Expected: a green line says the key works. Click Next.
+4. Go Back to step 2 and click "Use a different AI instead". Expected: an "AI service" list (OpenAI, Anthropic Claude, Groq, OpenRouter, Mistral, Ollama), a "Get a key" button, a key box and a Model box, and a note that web search and "listen to this" need Gemini. Ollama also says it needs a strong PC and that an AMD or NVIDIA graphics card makes it faster. If you have a key for one of them, paste it and click Test. Expected: the Model box fills with that service's models. Click "Use Google Gemini" to go back.
+5. Step 3: pick your mic and talk. Expected: the bar moves. Click "Try Hey Jarvis" and say it. Expected: after about 10 seconds a line says the score and "Good".
+6. Step 4: type your city, click Finish, and say "Hey Jarvis, what time is it?" Expected: Jarvis answers, and Settings shows everything you picked (name, personality, mic, city).
+7. Start over (remove the key again), restart, and click "Set up later". Expected: the guide closes and Settings opens, like before.
+
+## 21. Extra features guide and hover descriptions
+Added: 2026-12-02
+No graphics card needed, except "Better hearing" in step 4.
+1. Open Settings > General and click "Extra features guide...". Expected: Settings closes and "What else can I do for you?" opens, with Everyday, Gaming, Personal and Advanced groups. Every row has a coloured tag: Any PC, Graphics card or Internet.
+2. Rest the mouse on a row for half a second. Expected: a small box explains the feature and its hardware. It goes away when you move off or click.
+3. Click Next with nothing ticked. Expected: an orange line asks you to tick one. Tick Morning brief, Spotify and Better hearing. Expected: the button says "Next (3 picked)".
+4. Morning brief: type "whenever" as the time and click Next. Expected: an orange line asks for a time like 07:30. Type 07:30 and click Next. Spotify: click Next. Better hearing: click "Check my PC". Expected: it names your graphics card (for example AMD Radeon ...) and says it should work.
+5. On the summary, click Turn on. Expected: the guide closes and Settings opens on Integrations (to sign in to Spotify). On General, Morning brief is on at 07:30. On Voice, the graphics card speech option is on.
+6. In Settings, rest the mouse on "Personality", "Microphone" and the "Learn about me" switch. Expected: each shows a short description. Only "Conversation history", "Let Jarvis look at your screen" and "Wake word sensitivity" still have a "?" button.
+7. Run the first-time guide (test 20) with "Show me the extra features next" on. Expected: after Finish, the extra features guide opens. With it off, it doesn't.

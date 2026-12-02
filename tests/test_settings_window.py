@@ -230,7 +230,7 @@ def test_sidebar_keeps_every_setting_and_search_jumps(monkeypatch):
         monkeypatch.setattr(win, "_show_help", shown.append)
         helps = [b for page in win.pages.values() for b in _all_widgets(page)
                  if b.__class__.__name__ == "CTkButton" and b.cget("text") == "?"]
-        assert len(helps) >= 7                                        # virtual mics only when a virtual input exists
+        assert len(helps) == len(sw.QUESTION_BUTTONS)     # the rest became hover descriptions
         win.show_page("General")
         assert not win._on_voice_tab
     finally:
@@ -271,3 +271,28 @@ def test_hardware_notes_are_shown_and_searchable():
         assert win.page == "Voice"
     finally:
         win.close()
+
+
+def test_hover_descriptions(monkeypatch):
+    monkeypatch.setattr(secrets, "get_api_key", lambda: None)
+    try:
+        win = sw.SettingsWindow(None, dict(config.DEFAULTS), {}, hidden=True)
+    except Exception as e:  # no display / Tk problem
+        pytest.skip(f"Tk unavailable: {e}")
+    try:
+        hovers = win.hovers
+        assert len(hovers) >= 30
+        assert hovers["Personality"] == sw.HOVER["personality"]
+        assert any("Hey Jarvis" in t for t in hovers.values())
+        # short help texts are hover-only now; the long list-style ones keep their "?" button too
+        assert sw.QUESTION_BUTTONS <= set(sw.HELP_TEXTS)
+        for key in sw.HELP_TEXTS:
+            assert sw.HELP_TEXTS[key] in hovers.values() or key not in (
+                "smart_tools", "learn_about_me", "live_mode", "stt_gpu"), key
+    finally:
+        win.close()
+
+
+def test_hover_texts_are_short_plain_lines():
+    for key, text in sw.HOVER.items():
+        assert 10 < len(text) < 260, key

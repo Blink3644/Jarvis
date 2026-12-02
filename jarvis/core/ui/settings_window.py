@@ -15,6 +15,7 @@ without a screen. The widgets are below.
     tool_names() -> list[str]         (for the routine step editor)
     update_info() -> UpdateInfo|None  (an update the startup check already found)
     install_update(folder) -> None    (app starts update.ps1 on the verified download and quits)
+    open_extras() -> None             (the extra features guide; the app closes this window first)
 """
 import copy
 import json
@@ -28,6 +29,7 @@ from . import style
 from jarvis.pc.timers import parse_clock
 from .looks import LABELS as LOOK_LABELS
 from . import settings_themes
+from .tooltip import tip
 
 log = logging.getLogger(__name__)
 
@@ -111,6 +113,64 @@ HELP_TEXTS = {
     "virtual_mics": "Virtual inputs (like VB-Cable or Voicemeeter) are pretend microphones made by apps. "
                     "Only pick one if it carries just your own voice. If it also carries game, music or "
                     "Discord sound, Jarvis may hear itself or others and wake up by accident.",
+}
+
+
+# Hover descriptions: a short explanation that appears when the mouse rests on a setting's name or control.
+# Keyed by setting name (or a short id passed as hover=). A setting with a HELP_TEXTS entry shows that text
+# on hover; only the long, list-style ones keep a "?" button too (QUESTION_BUTTONS).
+QUESTION_BUTTONS = {"auto_look", "history_mode", "wake_sensitivity"}
+HOVER = {
+    "user_title": "How Jarvis addresses you, for example sir, ma'am or your name.",
+    "personality": "Changes Jarvis's tone only, never what it can do. Butler is polite with dry wit, Casual "
+                   "friend is relaxed, Straight to the point keeps it short, Jamaican speaks light Patois.",
+    "reply_mode": "Spoken: Jarvis talks. On-screen text: a small panel shows the answer. Both: it does both.",
+    "theme": "The style of the small pop-up that shows when Jarvis listens, thinks and speaks. Click Preview "
+             "to see it without saving.",
+    "orb_side": "Puts the glowing orb on the left or right of the pop-up, in every look.",
+    "settings_theme": "Colours and style of this settings window. Click Save to see it.",
+    "startup_greeting": "What Jarvis says when it starts: nothing, a short hello, or a daily brief with the "
+                        "weather and your day.",
+    "start_with_windows": "Jarvis starts quietly in the tray when you sign in to Windows.",
+    "morning_brief": "At the time below, Jarvis says the weather for your home city plus today's Calendar "
+                     "events and ClickUp tasks (if set up), every day.",
+    "morning_brief_time": "24-hour time like 07:30 for the morning brief.",
+    "model_main": "The Google Gemini model Jarvis uses first. Change it only if Google renames its models.",
+    "model_fallback": "A lighter Gemini model Jarvis switches to when the main one hits today's free limit.",
+    "wake_enabled": "Listen for \"Hey Jarvis\" (or your own wake word) on your microphone, all the time, "
+                    "even in fullscreen games.",
+    "ptt_enabled": "Hold a key to talk to Jarvis instead of saying the wake word. Works in games too.",
+    "ptt_key": "The key you hold to talk, for example ctrl_r (right Ctrl), alt_r or f8.",
+    "followup_seconds": "After Jarvis answers, it keeps listening this long so you can ask a follow-up "
+                        "without the wake word. 0 turns it off.",
+    "stop_word_enabled": "Say \"stop\" while Jarvis is talking to cut it off.",
+    "keep_debug_clips": "Keeps your last 20 voice commands as sound files on this PC, to help fix "
+                        "mis-hearings. Off by default for privacy.",
+    "live_model": "The Gemini Live model name. Only change it if Google renames it.",
+    "live_idle_seconds": "Live mode closes after this many quiet seconds, to save your free requests.",
+    "home_city": "Used when you ask about the weather without naming a place.",
+    "listen_default_s": "How long Jarvis records PC audio when you say \"listen to this\" without a length.",
+    "listen_max_s": "The longest Jarvis will ever record PC audio in one go (at most 120 seconds).",
+    "calendar_enabled": "Lets Jarvis read and add events on your Google Calendar after you connect it below.",
+    "calendar_headsup": "Jarvis says \"Heads up\" a few minutes before each calendar event.",
+    "calendar_headsup_minutes": "How many minutes before an event the heads-up comes.",
+    "clickup_enabled": "Lets Jarvis list and add ClickUp tasks after you connect it below.",
+    "clickup_headsup": "Jarvis says \"Heads up\" before your ClickUp tasks are due.",
+    "clickup_headsup_minutes": "How many minutes before a task is due the heads-up comes.",
+    "obs_port": "The port in OBS > Tools > WebSocket Server Settings. Usually 4455.",
+    "spotify_client_id": "Leave empty to use Jarvis's own Spotify app. Only fill it in if you made your own "
+                         "app on Spotify's developer site.",
+    "mic": "The only device Jarvis listens to. Game sound, music and Discord on other devices can't wake it.",
+    "virtual_inputs": "Show pretend microphones made by apps like VB-Cable. Only for advanced setups.",
+    "meter": "This bar moves when your microphone hears you. If it stays still, pick another mic.",
+    "speaker": "Where Jarvis's voice plays.",
+    "voice": "Jarvis's voice. The en-GB ones are British. \"jamaican\" runs on this PC (no graphics card "
+             "needed).",
+    "stt_model": "The speech-to-text model on your processor. base.en is quick, small.en is a bit more "
+                 "accurate but about a second slower. No graphics card needed.",
+    "wake_model": "Which phrase wakes Jarvis. \"Hey Jarvis\" is built in. Trained custom wake words show "
+                  "here too.",
+    "cu_list": "The ClickUp list where tasks you add by voice go.",
 }
 
 
@@ -459,6 +519,7 @@ class SettingsWindow:
         self.win.geometry("960x680")
         self.win.minsize(820, 520)
         self.vars = {}
+        self.hovers: dict[str, str] = {}                # caption -> hover description (for tests)
         self.search_index: list[tuple[str, str]] = []   # (page, label text), for find_settings
         self._search_widgets: list = []                 # widget for each search_index entry (None = page name)
         self._building = None                           # page being built, so labels land in the index
@@ -533,17 +594,23 @@ class SettingsWindow:
             ctk.CTkLabel(page, text=PAGE_INFO[name], anchor="w", justify="left", wraplength=680,
                          text_color=style.MUTED).pack(fill="x", padx=12, pady=(0, 10))
 
-    def _field(self, parent, caption, make, help=None):
-        """One setting on one line: its name on the left, the control (made by make(row)) on the right."""
+    def _field(self, parent, caption, make, help=None, hover=None):
+        """One setting on one line: its name on the left, the control (made by make(row)) on the right.
+        Resting the mouse on either shows a short description (hover, else the help text)."""
         row = self.ctk.CTkFrame(parent, fg_color="transparent")
         row.pack(fill="x", padx=8, pady=5)
-        if help:
+        if help in QUESTION_BUTTONS:
             self._help(row, help, side="right")
         w = make(row)
         w.pack(side="right")
         lab = self.ctk.CTkLabel(row, text=caption, anchor="w", justify="left", wraplength=380)
         lab.pack(side="left", fill="x", expand=True, padx=(0, 12))
         self._index(caption, lab)
+        text = hover or HELP_TEXTS.get(help or "")
+        if text:
+            tip(lab, text)
+            tip(w, text)
+            self.hovers[caption] = text
         return w
 
     def _help(self, parent, key, side="left"):
@@ -607,18 +674,19 @@ class SettingsWindow:
     def _menu(self, parent, name, labels, current_key, caption, help=None):
         v = self._var(name, labels.get(current_key, list(labels.values())[0]))
         self._field(parent, caption, lambda r: self.ctk.CTkOptionMenu(r, variable=v, values=list(labels.values()),
-                                                                     width=220), help)
+                                                                     width=220), help, HOVER.get(name))
         return v
 
     def _entry(self, parent, name, value, caption, width=300):
         v = self._var(name, str(value))
-        return self._field(parent, caption, lambda r: self.ctk.CTkEntry(r, textvariable=v, width=width))
+        return self._field(parent, caption, lambda r: self.ctk.CTkEntry(r, textvariable=v, width=width),
+                           hover=HOVER.get(name))
 
     def _check(self, parent, name, value, text, help=None):
         """An on/off switch (a bool setting)."""
         v = self._var(name, bool(value), "bool")
         self._field(parent, text, lambda r: self.ctk.CTkSwitch(r, text="", variable=v, onvalue=True,
-                                                              offvalue=False, width=46), help)
+                                                              offvalue=False, width=46), help, HOVER.get(name))
         return v
 
     # ---- build
@@ -710,6 +778,13 @@ class SettingsWindow:
                    "Look of this settings window (matches a pop-up look)")
         self._label(s, "Click Save to see it.", color="gray60")
         self._hw(s, "settings_theme")
+        s = self._section(p, "Extra features")
+        self._label(s, "Morning brief, Spotify, better hearing on your graphics card and more are off until "
+                       "you want them. The guide shows each one and what hardware it needs.", color="gray60")
+        row = self._row(s)
+        self.ctk.CTkButton(row, text="Extra features guide...", width=180, command=lambda: self.h.call("open_extras"),
+                           state="normal" if self.h.get("open_extras") else "disabled").pack(side="left", pady=(6, 4))
+        self._index("Extra features guide", None)
         s = self._section(p, "Startup")
         self._menu(s, "startup_greeting", GREETING_LABELS, c["startup_greeting"], "Greeting at startup")
         self._check(s, "start_with_windows", c["start_with_windows"], "Start Jarvis when Windows starts")
@@ -940,7 +1015,8 @@ class SettingsWindow:
         s = self._section(p, "Microphone")
         v = self._var("mic_device", c["mic_device"] or DEFAULT_DEVICE)
         mic_menu = self._field(s, "Microphone. Jarvis only listens to this microphone.",
-                               lambda r: ctk.CTkOptionMenu(r, variable=v, values=[DEFAULT_DEVICE, *ins], width=260))
+                               lambda r: ctk.CTkOptionMenu(r, variable=v, values=[DEFAULT_DEVICE, *ins], width=260),
+                               hover=HOVER["mic"])
         if self.virtual_inputs:
             show = ctk.BooleanVar(value=False)
 
@@ -953,7 +1029,8 @@ class SettingsWindow:
             self._label(s, "Only pick a virtual input (like VB-Cable) if it carries just your own voice. "
                            "If it also carries game, music or Discord sound, Jarvis may wake itself up.",
                         color="gray")
-        self.meter = self._field(s, "Mic level (speak to see it move)", lambda r: ctk.CTkProgressBar(r, width=260))
+        self.meter = self._field(s, "Mic level (speak to see it move)", lambda r: ctk.CTkProgressBar(r, width=260),
+                                 hover=HOVER["meter"])
         self.meter.set(0)
         row = self._row(s)
         row.pack_configure(pady=(4, 0))
@@ -964,10 +1041,10 @@ class SettingsWindow:
         s = self._section(p, "Speaker and voice")
         v = self._var("speaker_device", c["speaker_device"] or DEFAULT_DEVICE)
         self._field(s, "Speaker", lambda r: ctk.CTkOptionMenu(r, variable=v, values=[DEFAULT_DEVICE, *outs],
-                                                             width=260))
+                                                             width=260), hover=HOVER["speaker"])
         v = self._var("tts_voice", c["tts_voice"])
         self._field(s, "Voice (pick one, or type any edge-tts voice name)",
-                    lambda r: ctk.CTkComboBox(r, variable=v, values=VOICES, width=260))
+                    lambda r: ctk.CTkComboBox(r, variable=v, values=VOICES, width=260), hover=HOVER["voice"])
         self._label(s, "\"jamaican\" = Meta's Jamaican voice on this PC (runs on the CPU, no graphics card "
                        "needed; first use downloads ~115 MB; best with the Jamaican personality).", color="gray60")
         self._index("Voice (pick one, or type any edge-tts voice name). \"jamaican\" = Meta's Jamaican voice "
@@ -989,7 +1066,8 @@ class SettingsWindow:
         v = self._var("stt_model", c.get("stt_model", "base.en"))
         self._field(s, "Speech recognition model (small.en is more accurate, ~1 s slower; first use downloads "
                        "~480 MB; restart Jarvis after changing)",
-                    lambda r: ctk.CTkOptionMenu(r, variable=v, values=list(config.STT_MODELS), width=150))
+                    lambda r: ctk.CTkOptionMenu(r, variable=v, values=list(config.STT_MODELS), width=150),
+                    hover=HOVER["stt_model"])
         self._hw(s, "stt_model")
         self._check(s, "stt_gpu", c.get("stt_gpu", False),
                     "Use graphics card for speech (GPU; AMD, Intel or NVIDIA; restart Jarvis after changing)",
@@ -1018,7 +1096,7 @@ class SettingsWindow:
             current = wakewords.DEFAULT
         self.wake_var = self._var("wake_model", self.wake_choices[current])
         self.wake_menu = self._field(p, "Wake word (click Save after changing it)", lambda r: ctk.CTkOptionMenu(
-            r, variable=self.wake_var, values=list(self.wake_choices.values()), width=260))
+            r, variable=self.wake_var, values=list(self.wake_choices.values()), width=260), hover=HOVER["wake_model"])
         ctk.CTkButton(p, text="Train a custom wake word (advanced)...", width=260, **style.SECONDARY,
                       command=self._train_guide).pack(anchor="w", padx=8, pady=(2, 4))
 
@@ -1369,7 +1447,7 @@ class SettingsWindow:
         cur = c.get("clickup_list_name") or "(connect first)"
         self.cu_list_var = ctk.StringVar(value=cur)
         self.cu_menu = self._field(p, "List for new tasks", lambda r: ctk.CTkOptionMenu(
-            r, variable=self.cu_list_var, values=[cur], width=260))
+            r, variable=self.cu_list_var, values=[cur], width=260), hover=HOVER["cu_list"])
         self._cu_refresh()
 
         self._spotify_section(self._section(page, "Spotify (Premium)"), c)
