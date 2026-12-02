@@ -6,6 +6,10 @@ Every connection carries ONE request:
   client -> auth {device_id, sig}      (signs nonce + server fingerprint with its own key)
   client -> ping | intercom | ...      (a fixed message type, see messages.py)
   server -> pong | ok | error
+or a bulk request (a file sent in pieces, e.g. a jumpscare picture), still one request per connection:
+  client -> bulk_begin {for_type, part, bytes, sha256}   server -> ok | error   (checked BEFORE any data)
+  client -> bulk_chunk {data} ... (no answers)            ... repeated for each part ...
+  client -> <for_type> {body}                             server -> the handler's reply
 or, while the other PC shows a pairing code: pair_start / pair_reply / pair_confirm / pair_done.
 
 Who is who:
@@ -19,7 +23,9 @@ handler can reach the AI, notes, routines, settings or the pairing list.
 import asyncio
 import base64
 import collections
+import hashlib
 import hmac
+import re
 import logging
 import secrets
 import socket
@@ -30,7 +36,7 @@ from ..safe_text import safe_line
 from . import discovery as disc
 from . import identity as ident
 from . import pairing
-from .messages import MAX_BYTES, BadMessage, VersionMismatch, make, parse
+from .messages import BULK_MAX, CHUNK_CHARS, MAX_BYTES, BadMessage, VersionMismatch, make, parse
 from .peers import Peer, PeerStore
 
 log = logging.getLogger(__name__)
@@ -41,6 +47,9 @@ DEFAULT_PORT = 47390
 RATE_PER_MIN = 30
 CHECK_EVERY_S = 60          # re-check the network type and ping paired PCs this often
 TIMEOUT_S = 5
+BULK_TIMEOUT_S = 20         # a whole bulk transfer (all pieces) must arrive within this
+CHUNK_BYTES = CHUNK_CHARS // 4 * 3
+_SHA = re.compile(r"[0-9a-f]{64}")
 
 
 class LinkError(Exception):
@@ -83,7 +92,8 @@ class Link:
         self._private_ips = private_ips or disc.private_local_ips
         self._use_discovery = use_discovery
         self._identity_loader = identity_loader or ident.load_or_create
-        self.handlers: dict[str, tuple[str, callable]] = {}
+        self.handlers: dict[str, tuple] = {}         # type -> (permission, fn, parts, ready)
+        self._bulk_busy = False
         self.me: ident.Identity | None = None
         self.name = ""
         self.port = 0              # the port we listen on (real one once open)
@@ -114,14 +124,18 @@ class Link:
     def running(self) -> bool:
         return self._loop is not None
 
-    def on(self, type_: str, permission: str, fn) -> None:
+    def on(self, type_: str, permission: str, fn, parts: dict[str, int] | None = None, ready=None) -> None:
         """Modules (pc/, later minecraft/) handle a message type: fn(peer, body) -> (reply_type, reply_body).
-        The core checks the peer's permission first; fn only ever sees checked data."""
+        The core checks the peer's permission first; fn only ever sees checked data.
+
+        With `parts` ({part name: max bytes}) the type only arrives as a bulk transfer and fn gets
+        fn(peer, body, blobs) with the received bytes per part. `ready(peer)` may return an error code
+        (e.g. "busy", "muted") to refuse before any data is accepted."""
         from .messages import SCHEMAS
         from .peers import PERMISSIONS
         if type_ not in SCHEMAS or permission not in PERMISSIONS:
             raise ValueError(f"unknown message type or permission: {type_}, {permission}")
-        self.handlers[type_] = (permission, fn)
+        self.handlers[type_] = (permission, fn, dict(parts) if parts else None, ready)
 
     def apply(self, cfg: dict) -> None:
         """Start, stop or restart to match the settings. Never raises: on failure the status says why."""
@@ -313,7 +327,10 @@ class Link:
             if not peer.permissions.get("presence"):
                 return await self._error(ws, "not_allowed")
             t, b = await self._recv(ws)
-            await ws.send(await self._dispatch(peer, t, b))
+            if t == "bulk_begin":
+                await self._serve_bulk(ws, peer, b)
+            else:
+                await ws.send(await self._dispatch(peer, t, b))
             self.store.update_seen(peer.device_id, ip)
             self.online[peer.device_id] = True
             self.removed_by.discard(peer.device_id)
@@ -328,23 +345,85 @@ class Link:
             log.exception("link: request failed")
             await self._error(ws, "failed")
 
-    async def _dispatch(self, peer: Peer, t: str, body: dict) -> str:
+    async def _dispatch(self, peer: Peer, t: str, body: dict, blobs: dict | None = None) -> str:
         if t == "ping":
             return make("pong", name=self.name)
         entry = self.handlers.get(t)
         if not entry:
             return make("error", code="unknown_type", message="")
-        perm, fn = entry
+        perm, fn, parts, _ready = entry
+        if bool(parts) != (blobs is not None):          # bulk-only type sent plain, or the other way round
+            return make("error", code="bad_message", message="")
         if not peer.allows(perm):
             log.info("link: %s from %s refused (not allowed in settings)", t, peer.name)
             return make("error", code="not_allowed", message="")
         log.info("link: %s from %s", t, peer.name)          # never the message text
         try:
-            rt, rb = await asyncio.get_running_loop().run_in_executor(None, fn, peer, dict(body))
+            args = (peer, dict(body)) if blobs is None else (peer, dict(body), blobs)
+            rt, rb = await asyncio.get_running_loop().run_in_executor(None, fn, *args)
             return make(rt, **rb)
         except Exception:
             log.exception("link handler for %s failed", t)
             return make("error", code="failed", message="")
+
+    async def _serve_bulk(self, ws, peer: Peer, first: dict) -> None:
+        """Receive a file sent in pieces. Who may send it, and whether this PC is ready, is checked before
+        any data is accepted; every piece is checked against the declared sizes and hashes."""
+        for_type = first["for_type"]
+        entry = self.handlers.get(for_type)
+        if not entry or not entry[2]:
+            return await self._error(ws, "unknown_type")
+        perm, _fn, parts, ready = entry
+        if not peer.allows(perm):
+            log.info("link: %s from %s refused (not allowed in settings)", for_type, peer.name)
+            return await self._error(ws, "not_allowed")
+        if self._bulk_busy:
+            return await self._error(ws, "busy")
+        code = ready(peer) if ready else None
+        if code:
+            return await self._error(ws, code)
+        self._bulk_busy = True
+        try:
+            async with asyncio.timeout(BULK_TIMEOUT_S):
+                blobs, total, b = {}, 0, first
+                while True:
+                    part, size, sha = b["part"], b["bytes"], b["sha256"]
+                    if (b["for_type"] != for_type or part not in parts or part in blobs or not 0 < size <= parts[part]
+                            or total + size > BULK_MAX or not _SHA.fullmatch(sha)):
+                        log.info("link: %s from %s refused (bad piece list)", for_type, peer.name)
+                        return await self._error(ws, "bad_message")
+                    await ws.send(make("ok"))
+                    buf = bytearray()
+                    while len(buf) < size:
+                        t, c = await self._recv(ws, BULK_TIMEOUT_S)
+                        if t != "bulk_chunk":
+                            return await self._error(ws, "bad_message")
+                        try:
+                            data = base64.b64decode(c["data"], validate=True)
+                        except ValueError:
+                            return await self._error(ws, "bad_message")
+                        if not data or len(buf) + len(data) > size:
+                            log.info("link: %s from %s refused (more data than declared)", for_type, peer.name)
+                            return await self._error(ws, "bad_message")
+                        buf += data
+                    if not hmac.compare_digest(hashlib.sha256(buf).hexdigest(), sha):
+                        log.info("link: %s from %s refused (damaged in transfer)", for_type, peer.name)
+                        return await self._error(ws, "bad_message")
+                    blobs[part], total = bytes(buf), total + size
+                    del buf
+                    t, b = await self._recv(ws, BULK_TIMEOUT_S)
+                    if t == "bulk_begin":
+                        continue
+                    if t != for_type:
+                        return await self._error(ws, "bad_message")
+                    break
+                reply = await self._dispatch(peer, t, b, blobs)
+            await ws.send(reply)
+        except TimeoutError:
+            log.info("link: %s from %s took too long; dropped", for_type, peer.name)
+            await self._error(ws, "bad_message")
+        finally:
+            self._bulk_busy = False
 
     async def _host_pair(self, ws, ip, b):
         s = self._pairing
@@ -404,7 +483,7 @@ class Link:
                     return f["address"], f["port"]
         return peer.address, peer.port or DEFAULT_PORT
 
-    async def _request(self, peer: Peer, t: str, body: dict):
+    async def _request(self, peer: Peer, t: str, body: dict, parts: dict[str, bytes] | None = None):
         host, port = self._where(peer)
         if not host:
             raise Offline(f"I can't find {peer.name} on the network.")
@@ -426,8 +505,11 @@ class Link:
             else:
                 await ws.send(make("auth", device_id=self.me.device_id,
                                    sig=self.me.sign(auth_payload(hb["nonce"], peer.fingerprint, self.me.device_id))))
-                await ws.send(make(t, **body))
-                rt, rb = await self._recv(ws)
+                if parts:
+                    rt, rb = await self._send_parts(ws, t, body, parts)
+                else:
+                    await ws.send(make(t, **body))
+                    rt, rb = await self._recv(ws)
         except VersionMismatch:
             raise LinkError(f"{peer.name} has a different Jarvis version. Update Jarvis on both PCs.") from None
         except BadMessage as e:
@@ -456,11 +538,29 @@ class Link:
                 raise LinkError(f"{peer.name} has its microphone muted, so the message wasn't played.")
             if code == "rate_limited":
                 raise LinkError(f"That's a lot of messages; {peer.name} asked me to slow down.")
+            if parts and code == "busy":
+                raise LinkError(f"{peer.name} just had one. Wait a few seconds and try again.")
+            if parts and code == "unknown_type":
+                raise LinkError(f"Update Jarvis on {peer.name} to use this.")
+            if parts and code == "bad_message":
+                raise LinkError(f"{peer.name} refused it because it didn't pass its safety checks.")
             raise LinkError(f"{peer.name} couldn't do that.")
         self.removed_by.discard(peer.device_id)
         self.store.update_seen(peer.device_id, host, port)
         self.online[peer.device_id] = True
         return rt, rb
+
+    async def _send_parts(self, ws, t: str, body: dict, parts: dict[str, bytes]):
+        for name, data in parts.items():
+            await ws.send(make("bulk_begin", for_type=t, part=name, bytes=len(data),
+                               sha256=hashlib.sha256(data).hexdigest()))
+            rt, rb = await self._recv(ws)
+            if rt != "ok":
+                return rt, rb
+            for i in range(0, len(data), CHUNK_BYTES):
+                await ws.send(make("bulk_chunk", data=base64.b64encode(data[i:i + CHUNK_BYTES]).decode("ascii")))
+        await ws.send(make(t, **body))
+        return await self._recv(ws, BULK_TIMEOUT_S)
 
     async def _pair_with(self, host, port, code):
         try:
@@ -567,6 +667,15 @@ class Link:
         if not peer:
             raise LinkError("That PC isn't paired with this one.")
         return self._run(self._request(peer, t, body))
+
+    def send_bulk(self, device_id: str, t: str, body: dict, parts: dict[str, bytes]) -> tuple[str, dict]:
+        """Send a request with files (sent in pieces). Raises LinkError with a plain sentence."""
+        peer = self.store.get(device_id)
+        if not peer:
+            raise LinkError("That PC isn't paired with this one.")
+        if not parts or not all(parts.values()):
+            raise ValueError("bulk parts must be non-empty")
+        return self._run(self._request(peer, t, body, dict(parts)), timeout=BULK_TIMEOUT_S * 2 + TIMEOUT_S)
 
     def remove(self, device_id: str) -> None:
         self.store.remove(device_id)

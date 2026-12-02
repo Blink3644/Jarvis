@@ -461,3 +461,143 @@ def test_bulk_messages_schema():
         make("bulk_chunk", data="A" * 12001)
     with pytest.raises(BadMessage):
         make("jumpscare", size="fit", see_through=81)
+
+
+# ---------- bulk transfer (files in pieces) ----------
+def _bulk_on(lk, got, ready=None, parts=None):
+    def fn(peer, body, blobs):
+        got.append((peer.name, body, blobs))
+        return "ok", {}
+    lk.on("jumpscare", "jumpscare", fn, parts=parts or {"image": 50_000, "sound": 10_000}, ready=ready)
+
+
+def _bulk_pair(pcs, allow=True):
+    a, b = pcs
+    _pair(a, b)
+    if allow:
+        a.store.set_permission(a.store.all()[0].device_id, "jumpscare", True)
+    return b.store.all()[0].device_id
+
+
+BODY = {"size": "fit", "see_through": 30}
+
+
+def test_bulk_success(pcs):
+    a, b = pcs
+    got = []
+    _bulk_on(a, got)
+    bid = _bulk_pair(pcs)
+    img, snd = bytes(range(256)) * 117 + b"x", b"\x01\x02" * 2500
+    assert b.send_bulk(bid, "jumpscare", BODY, {"image": img, "sound": snd})[0] == "ok"
+    assert got == [("Laptop", BODY, {"image": img, "sound": snd})]
+
+
+def test_bulk_permission_off_refused_before_data(pcs):
+    a, b = pcs
+    got = []
+    _bulk_on(a, got)
+    bid = _bulk_pair(pcs, allow=False)
+    with pytest.raises(LinkError, match="doesn't allow"):
+        b.send_bulk(bid, "jumpscare", BODY, {"image": b"x" * 100})
+    assert got == []
+
+
+def test_bulk_ready_refusal(pcs):
+    a, b = pcs
+    got = []
+    _bulk_on(a, got, ready=lambda peer: "busy")
+    bid = _bulk_pair(pcs)
+    with pytest.raises(LinkError, match="Wait"):
+        b.send_bulk(bid, "jumpscare", BODY, {"image": b"x" * 100})
+    assert got == []
+
+
+@pytest.mark.parametrize("parts", [{"image": b"x" * 50_001}, {"other": b"x"}])
+def test_bulk_declared_too_big_or_unknown_part(pcs, parts):
+    a, b = pcs
+    got = []
+    _bulk_on(a, got)
+    bid = _bulk_pair(pcs)
+    with pytest.raises(LinkError, match="safety checks"):
+        b.send_bulk(bid, "jumpscare", BODY, parts)
+    assert got == []
+
+
+def test_bulk_older_jarvis_says_update(pcs):
+    a, b = pcs
+    bid = _bulk_pair(pcs)                 # a has no jumpscare handler (like an older Jarvis)
+    with pytest.raises(LinkError, match="Update Jarvis"):
+        b.send_bulk(bid, "jumpscare", BODY, {"image": b"x"})
+
+
+def _raw_bulk(b, a, steps, timeout=5):
+    """Connect to a as b, authenticate, then send the given raw messages; return the last reply type."""
+    import asyncio
+    from jarvis.core.link.transport import auth_payload
+    peer = b.store.all()[0]
+
+    async def run():
+        ws, _ = await b._open("127.0.0.1", a.port)
+        try:
+            _, hb = messages.parse(await ws.recv())
+            await ws.send(messages.make("auth", device_id=b.me.device_id,
+                                        sig=b.me.sign(auth_payload(hb["nonce"], peer.fingerprint, b.me.device_id))))
+            last = None
+            for kind, msg in steps:
+                if kind == "send":
+                    await ws.send(msg)
+                elif kind == "recv":
+                    last = messages.parse(await asyncio.wait_for(ws.recv(), timeout))[0]
+                elif kind == "sleep":
+                    await asyncio.sleep(msg)
+            return last
+        except Exception as e:
+            return type(e).__name__
+        finally:
+            await ws.close()
+    return b._run(run(), timeout=30)
+
+
+def _begin(part, data, declared=None, sha=None):
+    import hashlib
+    return messages.make("bulk_begin", for_type="jumpscare", part=part, bytes=declared or len(data),
+                         sha256=sha or hashlib.sha256(data).hexdigest())
+
+
+def _chunk(data):
+    import base64
+    return messages.make("bulk_chunk", data=base64.b64encode(data).decode())
+
+
+def test_bulk_more_bytes_than_declared_or_bad_hash(pcs):
+    a, b = pcs
+    got = []
+    _bulk_on(a, got)
+    _bulk_pair(pcs)
+    data = b"y" * 1000
+    over = [("send", _begin("image", data)), ("recv", None), ("send", _chunk(data[:600])),
+            ("send", _chunk(data)), ("recv", None)]
+    assert _raw_bulk(b, a, over) == "error"
+    bad = [("send", _begin("image", data, sha="0" * 64)), ("recv", None), ("send", _chunk(data)), ("recv", None)]
+    assert _raw_bulk(b, a, bad) == "error"
+    dup = [("send", _begin("image", data)), ("recv", None), ("send", _chunk(data)),
+           ("send", _begin("image", data)), ("recv", None)]
+    assert _raw_bulk(b, a, dup) == "error"
+    plain = [("send", messages.make("jumpscare", **BODY)), ("recv", None)]
+    assert _raw_bulk(b, a, plain) == "error"             # bulk-only type sent without its files
+    assert got == []
+
+
+def test_bulk_stalled_sender_times_out(pcs, monkeypatch):
+    import jarvis.core.link.transport as tr
+    monkeypatch.setattr(tr, "BULK_TIMEOUT_S", 0.5)
+    a, b = pcs
+    got = []
+    _bulk_on(a, got)
+    bid = _bulk_pair(pcs)
+    data = b"z" * 2000
+    stall = [("send", _begin("image", data)), ("recv", None), ("send", _chunk(data[:100])), ("sleep", 1.0),
+             ("recv", None)]
+    assert _raw_bulk(b, a, stall) in ("error", "ConnectionClosedOK", "ConnectionClosedError")
+    assert b.send_bulk(bid, "jumpscare", BODY, {"image": data})[0] == "ok"      # not stuck "busy"
+    assert len(got) == 1
