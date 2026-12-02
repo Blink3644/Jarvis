@@ -708,7 +708,7 @@ class SettingsWindow:
         self._hw(s, "theme")
         self._menu(s, "settings_theme", SETTINGS_THEME_LABELS, c.get("settings_theme", "standard"),
                    "Look of this settings window (matches a pop-up look)")
-        self._label(s, "Changes show the next time you open Settings.", color="gray60")
+        self._label(s, "Click Save to see it.", color="gray60")
         self._hw(s, "settings_theme")
         s = self._section(p, "Startup")
         self._menu(s, "startup_greeting", GREETING_LABELS, c["startup_greeting"], "Greeting at startup")
@@ -1882,13 +1882,37 @@ class SettingsWindow:
                     row["key"].delete(0, "end")
             self.prov_keys.clear()
         mic_changed = cfg["mic_device"] != self.cfg.get("mic_device")
+        look_changed = settings_themes.normalize(cfg.get("settings_theme")) != self.look
         config.save(cfg)
         self.cfg = cfg
         self.h.call("apply", cfg)
         if mic_changed:
             self.h.call("reopen_mic")
         self.result = cfg
+        if look_changed:
+            self.restyle()
         self._say("Saved.")
+
+    def restyle(self):
+        """Redraw this window in the theme saved in self.cfg, on the same page, without closing it."""
+        page = self.page
+        if self._meter_job is not None:
+            try:
+                self.win.after_cancel(self._meter_job)
+            except Exception:
+                pass
+        self._on_voice_tab, self._meter_job = False, None
+        for child in self.win.winfo_children():
+            if not isinstance(child, self.ctk.CTkToplevel):     # leave the help/test pop-ups open
+                child.destroy()
+        self.look = settings_themes.apply(self.cfg.get("settings_theme"))
+        style.apply_theme(self.ctk)
+        self.win.configure(fg_color=style.WINDOW_BG)
+        self.vars, self.search_index, self._search_widgets, self._lit = {}, [], [], []
+        self._building, self.page = None, None
+        self._build()
+        if page in self.pages and self.page != page:
+            self.show_page(page)
 
     def close(self):
         self._on_voice_tab = False

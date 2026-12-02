@@ -155,9 +155,9 @@ Added: 2026-12-01
 8. If Windows display scaling is above 100% (Settings > System > Display > Scale), check the panel. Expected: it's sized to match, and the text is sharp, not blurry.
 
 ## 17. Settings window themes
-Added: 2026-12-01
+Added: 2026-12-01 (changes straight away since 2026-12-02)
 1. Open Settings > General. In the Look box, click "Look of this settings window". Expected: 8 choices: Jarvis (standard), Arc Reactor, Holo Glass, Tactical, Waveform, Orbit, Neon, Minimal. A new install starts on Jarvis (standard).
-2. Pick Arc Reactor, click Save, then open Settings again. Expected: dark blue colours, a small reactor badge with "J.A.R.V.I.S" at the top left, and cyan corner brackets on each box.
+2. Pick Arc Reactor and click Save. Expected: the window changes straight away (no need to close it), stays on the same page, and shows dark blue colours, a small reactor badge with "J.A.R.V.I.S" at the top left, and cyan corner brackets on each box.
 3. Repeat step 2 for each of the others. Expected:
    - Holo Glass: a glowing glass orb badge and rounded boxes with pill-shaped headings.
    - Tactical: a cyan "JARVIS // CFG" bar with a clock and a hexagon, square corners, typewriter-style text, and cyan bars as box headings.
@@ -168,7 +168,8 @@ Added: 2026-12-01
 4. In each theme, look closely at the badge, the corners and the wave bars. Expected: smooth edges, no jagged or blocky pixels. If Windows display scaling is above 100%, the badge is sharp, not blurry.
 5. In any theme other than standard, click the "?" at the bottom left, and click a "?" next to a setting. Expected: both windows use the same colours.
 6. Click through every page in two or three themes. Expected: everything is readable and nothing is cut off.
-7. Put it back to Jarvis (standard), Save, and open Settings again. Expected: the normal look is back.
+7. Put it back to Jarvis (standard) and click Save. Expected: the normal look is back straight away.
+8. Change a theme while the Voice page is open and you're talking. Expected: after Save the mic level bar still moves.
 
 ## 18. Send feedback button
 Added: 2026-12-01
