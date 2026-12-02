@@ -358,7 +358,7 @@ def register(reg: Registry, cfg: dict) -> None:
                           for f in facts], "count": len(facts),
                 "learning_on": enabled(cfg),
                 "note": "Read these back naturally. If learning is off, say it can be turned on in "
-                        "Settings > General > 'Learn about me'."}
+                        "Settings > Memory & privacy > 'Learn about me'."}
 
     def forget_about_me(fact: str) -> dict:
         if str(fact).strip().lower() in ("all", "everything"):

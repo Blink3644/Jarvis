@@ -146,7 +146,7 @@ Added: 2026-12-01
 
 ## 16. Pop-up looks
 Added: 2026-12-01
-1. Open Settings > General. Click the "Look of the on-screen panel" list. Expected: 7 looks: Arc Reactor (glowing orb), Holo Glass, Tactical, Waveform, Orbit, Neon, Minimal.
+1. Open Settings > Look. Click the "Look of the on-screen panel" list. Expected: 7 looks: Arc Reactor (glowing orb), Holo Glass, Tactical, Waveform, Orbit, Neon, Minimal.
 2. Pick each look in turn and click "Preview" under the list. Expected: the pop-up shows that look for about 6 seconds with a sample answer and moving parts, then goes away. Nothing is saved yet.
 3. Check the edges up close. Expected: smooth rounded corners and soft glows with no jagged or blocky pixels, and you see your desktop through the corners, around the glows and in the gap between Orbit's ring and its speech bubble (no black boxes).
 4. Pick Arc Reactor, click Save, and say "Hey Jarvis, what's the weather like tomorrow?" Expected: the header says LISTENING (green), then THINKING (amber), then SPEAKING. While Jarvis talks, the little lines around the reactor jump with his voice.
@@ -157,7 +157,7 @@ Added: 2026-12-01
 
 ## 17. Settings window themes
 Added: 2026-12-01 (changes straight away since 2026-12-02)
-1. Open Settings > General. In the Look box, click "Look of this settings window". Expected: 8 choices: Jarvis (standard), Arc Reactor, Holo Glass, Tactical, Waveform, Orbit, Neon, Minimal. A new install starts on Jarvis (standard).
+1. Open Settings > Look. In the Settings window box, click "Look of this settings window". Expected: 8 choices: Jarvis (standard), Arc Reactor, Holo Glass, Tactical, Waveform, Orbit, Neon, Minimal. A new install starts on Jarvis (standard).
 2. Pick Arc Reactor and click Save. Expected: the window changes straight away (no need to close it), stays on the same page, and shows dark blue colours, a small reactor badge with "J.A.R.V.I.S" at the top left, and cyan corner brackets on each box.
 3. Repeat step 2 for each of the others. Expected:
    - Holo Glass: a glowing glass orb badge and rounded boxes with pill-shaped headings.
@@ -185,13 +185,13 @@ No graphics card needed. For step 4 you need a free GitHub account (github.com/s
 ## 19. Pop-up: smooth spinning, width and orb side
 Added: 2026-12-01
 No graphics card needed.
-1. Open Settings > General, pick the Orbit look, click Save, and say "Hey Jarvis, tell me a long story about a dragon." Watch the rings while it goes from listening to thinking to speaking. Expected: the rings turn smoothly and speed up or slow down gently, with no jumps or stutter. Try the same with Arc Reactor.
+1. Open Settings > Look, pick the Orbit look, click Save, and say "Hey Jarvis, tell me a long story about a dragon." Watch the rings while it goes from listening to thinking to speaking. Expected: the rings turn smoothly and speed up or slow down gently, with no jumps or stutter. Try the same with Arc Reactor.
 2. Right-click the tray icon and click "Move on-screen panel". Move the mouse over the panel's left or right edge. Expected: the mouse pointer turns into a left-right arrow.
 3. Drag the right edge to the right, then the left edge to the left. Expected: the panel gets wider smoothly, the text re-wraps to fill it, and the other edge stays where it was. It stops growing at a certain width, and stops shrinking at a certain width.
 4. Drag the middle of the panel. Expected: it moves (it doesn't resize). Double-click it to finish.
 5. Quit Jarvis (tray > Quit) and start it again. Say "Hey Jarvis, what time is it?" Expected: the panel is the width you left it, in the same spot.
 6. Switch to another look in Settings and Save. Expected: that look has its own normal width (each look remembers its own width).
-7. In Settings > General, set "Side of the panel the orb sits on" to Right and click "Preview". Expected: the orb is on the right and the text on the left. Save, then ask Jarvis something. Expected: same, in every look.
+7. In Settings > Look, set "Side of the panel the orb sits on" to Right and click "Preview". Expected: the orb is on the right and the text on the left. Save, then ask Jarvis something. Expected: same, in every look.
 
 ## 20. First-time setup guide
 Added: 2026-12-02

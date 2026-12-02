@@ -50,7 +50,7 @@ Double-click **setup.bat** in that folder. It needs **Python 3.12**:
    - **AI** page (in the list on the left): paste your key, then click **Test key**.
    - **General** page: set what Jarvis calls you ("sir" by default) and how replies appear (spoken, text, or both).
    - **Voice** page: pick your **microphone**. Jarvis only ever listens to this one device, so game sound and Discord can't trigger it.
-   - **PC** page: set your home city for the weather.
+   - **PC & games** page: set your home city for the weather.
    - Not sure where something is? Type it in the **Search settings** box at the top left. Click a **?** for a short explanation.
 4. If you changed anything in Settings, click **Save**.
 
@@ -103,7 +103,7 @@ Settings → About shows the same list.
 | "How do I beat this boss?" (in a game) | Looks at the game window and answers |
 | "Listen to this, what song is it?" | Records your PC's sound for 15 s and answers |
 | "Remember my locker code is 1234" | Saves a note on your PC. "What did I ask you to remember?" reads them back |
-| "What do you know about me?" | With **Learn about me** on (Settings → General), Jarvis picks up lasting facts from what you say (your games, people, likes) and uses them later. "Forget that my dog is called Max" removes one; say "off the record" to keep a sentence out |
+| "What do you know about me?" | With **Learn about me** on (Settings → Memory & privacy), Jarvis picks up lasting facts from what you say (your games, people, likes) and uses them later. "Forget that my dog is called Max" removes one; say "off the record" to keep a sentence out |
 | "Clip that" | Saves the last stretch of gameplay with OBS. Settings → Integrations → OBS explains the setup |
 | "Is the laptop on?" / "Tell the living room dinner's ready" | Only if you link Jarvis PCs in your home (Settings → Linked PCs, off by default). The other PC says "Message from Gaming PC: dinner's ready." |
 | "Stop" | Stops Jarvis talking. Pressing Right Ctrl does the same |

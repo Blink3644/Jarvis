@@ -348,3 +348,24 @@ def test_minimize_to_tray(monkeypatch):
         assert hidden == [win.win.withdraw]                              # minimized: hidden in the tray
     finally:
         win.close()
+
+
+def test_gemini_placeholder_is_not_saved(tmp_path, monkeypatch):
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    groq = {"id": "groq", "kind": "openai", "preset": "groq", "name": "Groq", "enabled": True, "models": ["m"],
+            "base_url": "https://example.com/v1"}
+    try:
+        win = sw.SettingsWindow(None, {**config.DEFAULTS, "providers": [groq]}, {}, hidden=True)
+    except Exception as e:  # no display / Tk problem
+        pytest.skip(f"Tk unavailable: {e}")
+    try:
+        assert [e["id"] for e in win.prov_list] == ["groq", "gemini"]   # a card to hold the Gemini key box
+        win.save()
+        assert [e["id"] for e in win.result["providers"]] == ["groq"]  # switched off: not written to config
+        win.prov_list[1]["enabled"] = True
+        win._prov_draw()
+        win.save()
+        saved = win.result["providers"]
+        assert [e["id"] for e in saved] == ["groq", "gemini"] and "placeholder" not in saved[1]
+    finally:
+        win.close()

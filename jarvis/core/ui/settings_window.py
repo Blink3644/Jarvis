@@ -527,7 +527,7 @@ class SettingsWindow:
         from jarvis import __version__
         self.win.title(f"Jarvis settings - version {__version__}")
         self.win.geometry("960x680")
-        self.win.minsize(820, 520)
+        self.win.minsize(820, 560)
         self.vars = {}
         self.hovers: dict[str, str] = {}                # caption -> hover description (for tests)
         self.search_index: list[tuple[str, str]] = []   # (page, label text), for find_settings
@@ -737,18 +737,18 @@ class SettingsWindow:
             if group:                                   # small accent heading above the group's pages
                 ctk.CTkLabel(side, text=group.upper(), anchor="w", height=20, text_color=style.ACCENT_TEXT,
                              font=style.font(ctk, style.SECTION_SIZE, bold=True)).pack(fill="x", padx=(24, 12),
-                                                                                       pady=(8, 0))
+                                                                                       pady=(6, 0))
             else:                                       # no heading: a thin line instead
-                ctk.CTkFrame(side, width=10, height=1, fg_color=style.HOVER_BG).pack(fill="x", padx=(20, 16), pady=(8, 4))
+                ctk.CTkFrame(side, width=10, height=1, fg_color=style.HOVER_BG).pack(fill="x", padx=(20, 16), pady=(6, 3))
             for name in names:
                 grey = name in PLACEHOLDER_PAGES
                 item = ctk.CTkFrame(side, fg_color="transparent")
-                item.pack(fill="x", padx=(8, 12), pady=1)
+                item.pack(fill="x", padx=(8, 12), pady=0)
                 self._page_marks[name] = ctk.CTkFrame(item, width=3, height=22, corner_radius=2,
                                                       fg_color="transparent")
                 self._page_marks[name].pack(side="left", padx=(0, 4))
                 self.page_buttons[name] = ctk.CTkButton(
-                    item, text=name + (" (not built yet)" if grey else ""), anchor="w", height=28,
+                    item, text=name + (" (not built yet)" if grey else ""), anchor="w", height=27,
                     fg_color="transparent", text_color=style.MUTED if grey else style.TEXT,
                     hover_color=style.HOVER_BG, command=lambda n=name: self.show_page(n))
                 self.page_buttons[name].pack(side="left", fill="x", expand=True)
@@ -871,7 +871,7 @@ class SettingsWindow:
         p = self._scroll(tab)
         self.prov_list = copy.deepcopy(self.cfg.get("providers") or [dict(providers.GEMINI_ENTRY)])
         if not any(e.get("kind") == "gemini" for e in self.prov_list):    # keep a place for the Gemini key
-            self.prov_list.append({**providers.GEMINI_ENTRY, "enabled": False})
+            self.prov_list.append({**providers.GEMINI_ENTRY, "enabled": False, "placeholder": True})
         self.prov_keys: dict[str, str] = {}
         self.prov_rows: list[dict] = []
         self._gemini_typed = ""                    # a Gemini key typed but not saved yet (kept across redraws)
@@ -2000,7 +2000,9 @@ class SettingsWindow:
             for e in self.cfg.get("providers") or []:
                 if e["id"] not in kept and e.get("kind") != "gemini":
                     secrets.delete_provider_key(e["id"])     # removed provider: forget its key
-            cfg["providers"] = copy.deepcopy(self.prov_list)
+            # a Gemini card added only to hold the key box is saved once the user switches it on
+            cfg["providers"] = [{k: v for k, v in e.items() if k != "placeholder"} for e in self.prov_list
+                                if not (e.get("placeholder") and not e.get("enabled"))]
             for pid, k in self.prov_keys.items():
                 secrets.set_provider_key(pid, k)
             for row in self.prov_rows:
