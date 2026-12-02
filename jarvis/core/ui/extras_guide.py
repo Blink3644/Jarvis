@@ -1,15 +1,16 @@
 """Extra features guide: pick the features that are off by default, set each one up, then turn them on.
 
 Screen 1 lists FEATURES in groups, each with a hover description and a hardware tag (any PC / graphics
-card / internet). Then one short screen per picked feature, then a summary with "Turn on".
+card / internet). Features already on start ticked; unticking a simple one turns it off. Then one short screen per
+feature being turned on, then a summary with "Save".
 
 Two kinds of feature:
 - simple ones set everything right here (`fields` + `turn_on`), for example the morning brief time;
 - ones that need a sign-in or pairing (Spotify, Calendar, ClickUp, OBS, Linked PCs, custom wake word)
-  change nothing here: their screen explains, and after "Turn on" the guide opens Settings on the page
+  change nothing here: their screen explains, and after "Save" the guide opens Settings on the page
   where they're finished (`settings_page`).
 
-Nothing is saved until "Turn on". The rules are plain data and functions at the top so they're tested
+Nothing is saved until "Save". The rules are plain data and functions at the top so they're tested
 without a screen. Hooks (dict or object, all optional): apply(cfg), open_settings(page), gpu_names().
 """
 import copy
@@ -49,22 +50,40 @@ class Feature:
     hw: str                       # key of HW_TAGS
     hw_text: str                  # the full "Hardware: ..." line
     about: str                    # the feature's own screen
-    sets: dict = field(default_factory=dict)       # cfg values "Turn on" writes
+    sets: dict = field(default_factory=dict)       # cfg values "Save" writes
     fields: list = field(default_factory=list)     # things to fill in on its screen
     settings_page: str = ""       # finished in Settings (sign-in, pairing): nothing is changed here
     note: str = ""                # extra line (privacy, restart, download size)
+    off: dict = field(default_factory=dict)        # cfg values that turn it off again (simple features)
+    on_check: object = None       # settings_page features: fn(cfg) -> bool, is it set up already?
 
     def is_on(self, cfg) -> bool:
+        if self.on_check is not None:
+            try:
+                return bool(self.on_check(cfg))
+            except Exception:
+                log.exception("could not tell whether %s is on", self.key)
+                return False
         return bool(self.sets) and all(cfg.get(k) == v for k, v in self.sets.items())
 
 
 ANY = "Hardware: any PC, no graphics card needed."
+
+
+def _spotify_on(_cfg):
+    from jarvis.pc import spotify
+    return bool(spotify.get_refresh_token())
+
+
+def _obs_on(_cfg):
+    from jarvis.pc import obs_clip
+    return bool(obs_clip.get_password())
 FEATURES = [
     Feature("morning_brief", "Everyday", "Morning brief", "weather and your day, at a set time",
             "Each morning, at the time you pick, I greet you with the weather for your home city, plus today's "
             "Google Calendar events and ClickUp tasks if you've set those up.",
             "any", ANY, "Every morning I'll greet you with the weather and what's on today.",
-            sets={"morning_brief": True},
+            sets={"morning_brief": True}, off={"morning_brief": False},
             fields=[Field("morning_brief_time", "entry", "Time (for example 07:30)",
                           "24-hour time like 07:30, or 7:30 am."),
                     Field("home_city", "entry", "Home city (for the weather)",
@@ -73,28 +92,28 @@ FEATURES = [
             "When I start, I re-read a short summary of your last few conversations so you can follow up "
             "(\"what was that game you mentioned yesterday?\").",
             "any", ANY, "I'll remember the gist of our recent conversations, even after a restart.",
-            sets={"history_mode": "remember"},
+            sets={"history_mode": "remember"}, off={"history_mode": "session"},
             note="This sends a short summary of recent chats to your AI service with each question. "
                  "\"Clear history\" in Settings > Privacy & memory deletes it."),
     Feature("learn_about_me", "Everyday", "Learn about me", "remember facts you mention",
             "I note lasting facts from what you say (your games, people, what you like) and use them later. "
             "Only your own words, never screen or web text. Say \"off the record\" to keep something out.",
             "any", ANY, "I'll quietly remember lasting facts you tell me, so you don't have to repeat them.",
-            sets={"learn_about_me": True},
+            sets={"learn_about_me": True}, off={"learn_about_me": False},
             note="See, change or delete every fact in Settings > Privacy & memory."),
     Feature("spotify", "Everyday", "Spotify", "play songs and playlists by voice",
             "Play, pause and pick songs, artists or your playlists by voice, and set Spotify's own volume. "
             "Needs Spotify Premium and a one-time sign-in.",
             "net", "Hardware: any PC. Needs Spotify Premium and an internet connection.",
-            "Ask me to play any song, artist or playlist.", settings_page="Integrations",
-            note="Signing in happens in Settings > Integrations. I'll open it for you after Turn on."),
+            "Ask me to play any song, artist or playlist.", settings_page="Integrations", on_check=_spotify_on,
+            note="Signing in happens in Settings > Integrations. I'll open it for you after you click Save."),
     Feature("better_hearing", "Gaming", "Better hearing", "sharper speech-to-text on your graphics card",
             "Uses your graphics card to run a bigger speech model, so I mishear you less. Works with AMD, "
             "Intel and NVIDIA cards (no CUDA needed).",
             "gpu", "Hardware: a graphics card with DirectX 12 and about 2 GB of free video memory. "
                    "AMD, Intel or NVIDIA (no CUDA needed).",
             "I'll use your graphics card to understand you better.",
-            sets={"stt_gpu": True},
+            sets={"stt_gpu": True}, off={"stt_gpu": False},
             note="The first time downloads about 2 GB. Restart Jarvis after turning it on. Leave it off on a "
                  "laptop on battery, or if games stutter while you talk."),
     Feature("clip_that", "Gaming", "\"Clip that\"", "save a replay in OBS by voice",
@@ -103,31 +122,35 @@ FEATURES = [
             "any", "Hardware: any PC that runs OBS. OBS records with your graphics card's video encoder if it "
                    "has one, otherwise with the processor.",
             "Save the last few minutes of gameplay with your voice.", settings_page="Integrations",
-            note="Connecting OBS happens in Settings > Integrations. I'll open it for you after Turn on."),
+            on_check=_obs_on,
+            note="Connecting OBS happens in Settings > Integrations. I'll open it for you after you click Save."),
     Feature("calendar", "Personal", "Google Calendar", "your events, and a heads-up before them",
             "Ask what's on today, add events by voice, and get a spoken heads-up before meetings. Needs a "
             "one-time Google sign-in (Settings walks you through it).",
             "net", "Hardware: any PC with an internet connection.",
             "Ask about your day and get reminded before events.", settings_page="Integrations",
-            note="Connecting Google happens in Settings > Integrations. I'll open it for you after Turn on."),
+            on_check=lambda c: c.get("calendar_enabled"),
+            note="Connecting Google happens in Settings > Integrations. I'll open it for you after you click Save."),
     Feature("clickup", "Personal", "ClickUp", "list and add tasks, heads-up before they're due",
             "List your ClickUp tasks, add new ones by voice and hear a heads-up before they're due. Needs "
             "your personal ClickUp token.",
             "net", "Hardware: any PC with an internet connection.",
             "Keep on top of your ClickUp tasks by voice.", settings_page="Integrations",
-            note="Pasting your ClickUp token happens in Settings > Integrations. I'll open it after Turn on."),
+            on_check=lambda c: c.get("clickup_enabled"),
+            note="Pasting your ClickUp token happens in Settings > Integrations. I'll open it after you click Save."),
     Feature("linked_pcs", "Advanced", "Linked PCs", "talk to Jarvis on your other PC",
             "Pair two PCs at home running Jarvis so one can ask the other to do things (\"open Spotify on "
             "the laptop\"). Both PCs must be on the same home network.",
             "any", "Hardware: two PCs on the same home network. No graphics card needed.",
             "Control Jarvis on another PC in your home.", settings_page="Linked PCs",
-            note="Pairing happens in Settings > Linked PCs. I'll open it for you after Turn on."),
+            on_check=lambda c: c.get("link_enabled"),
+            note="Pairing happens in Settings > Linked PCs. I'll open it for you after you click Save."),
     Feature("live_voice", "Advanced", "Live voice (experimental)", "talk back and forth like a phone call",
             "Your voice goes straight to Google Gemini and it answers in real time. Needs a Google Gemini "
             "key, works best with headphones, and uses more of your free requests. If it fails I go back to "
             "normal mode.",
             "net", "Hardware: none. Runs on Google's computers and needs a steady internet connection.",
-            "A more natural, real-time conversation.", sets={"live_mode": True},
+            "A more natural, real-time conversation.", sets={"live_mode": True}, off={"live_mode": False},
             note="Needs a Google Gemini key. Experimental: it may cut out with speakers (use headphones)."),
     Feature("custom_wake_word", "Advanced", "Custom wake word", "wake me with your own phrase",
             "Train your own wake phrase instead of \"Hey Jarvis\". Training runs in a free online notebook "
@@ -135,13 +158,15 @@ FEATURES = [
             "any", "Hardware: training runs online (free Google Colab), so your PC needs no graphics card. "
                    "Using it runs on the processor.",
             "Wake me with a phrase of your own.", settings_page="Voice",
-            note="Training is started from Settings > Voice. I'll open it for you after Turn on."),
+            on_check=lambda c: (c.get("wake_model") or "hey_jarvis") != "hey_jarvis",
+            note="Training is started from Settings > Voice. I'll open it for you after you click Save."),
     Feature("jamaican_voice", "Advanced", "Jamaican voice", "light Patois, with a Jamaican voice",
             "Switches my personality to Jamaican (light Patois on screen) and my voice to Meta's Jamaican "
             "voice, which runs on this PC.",
             "any", "Hardware: runs on the processor (CPU), no graphics card needed.",
             "I'll talk with a Jamaican voice and a bit of Patois.",
             sets={"personality": "jamaican", "tts_voice": "jamaican"},
+            off={"personality": "butler", "tts_voice": config.DEFAULTS["tts_voice"]},
             note="The first time downloads about 115 MB. Non-commercial voice model (fine for Jarvis)."),
 ]
 BY_KEY = {f.key: f for f in FEATURES}
@@ -157,11 +182,12 @@ def problem(feature: Feature, values: dict) -> str | None:
     return None
 
 
-def apply_features(cfg: dict, picked: list, values: dict) -> tuple[dict, list]:
-    """New cfg with the picked features turned on, and the Settings pages still to finish. cfg is unchanged.
-
-    values: {cfg key: typed value} from the features' screens."""
+def apply_features(cfg: dict, picked: list, values: dict, turn_off=()) -> tuple[dict, list]:
+    """New cfg with the picked features turned on (and `turn_off` ones off), and the Settings pages still to
+    finish. cfg is unchanged. values: {cfg key: typed value} from the features' screens."""
     out = copy.deepcopy(cfg)
+    for key in turn_off:
+        out.update(BY_KEY[key].off)
     pages = []
     for key in picked:
         f = BY_KEY[key]
@@ -224,7 +250,10 @@ class ExtrasGuide:
         self.win.resizable(False, False)
         self.pick_vars = {}
         self.values = {}                 # cfg key -> tk variable for the features' fields
-        self.picked: list = []
+        self.picked: list = []           # features to turn on (one screen each)
+        self.turning_off: list = []
+        self.was_on: set = set()         # on when the guide opened
+        self.status_labels: dict = {}
         self.screen = 0
         self.done = False
         self._build()
@@ -283,8 +312,8 @@ class ExtrasGuide:
     def _build_picks(self, p):
         ctk = self.ctk
         self._text(p, "What else can I do for you?", size=style.TITLE_SIZE, bold=True)
-        self._text(p, "These are off until you want them. Tick any and I'll set each one up with you. "
-                      "Hover over one to learn more.", muted=True)
+        self._text(p, "Ticked ones are on now. Tick more and I'll set each one up with you, or untick one to "
+                      "turn it off. Hover over one to learn more.", muted=True)
         lst = ctk.CTkScrollableFrame(p, fg_color="transparent")
         lst.pack(fill="both", expand=True)
         for group in GROUPS:
@@ -293,28 +322,47 @@ class ExtrasGuide:
             for f in (f for f in FEATURES if f.group == group):
                 row = ctk.CTkFrame(lst, fg_color=style.CARD_BG, corner_radius=8)
                 row.pack(fill="x", pady=2, padx=(0, 6))
-                v = ctk.BooleanVar(value=False)
+                on = f.is_on(self.cfg)
+                if on:
+                    self.was_on.add(f.key)
+                locked = on and bool(f.settings_page)      # set up in Settings: turned off there, not here
+                v = ctk.BooleanVar(value=on)
                 self.pick_vars[f.key] = v
                 box = ctk.CTkCheckBox(row, text="", variable=v, width=22, checkbox_width=18, checkbox_height=18,
-                                      command=self._count)
+                                      command=self._count, state="disabled" if locked else "normal")
                 box.pack(side="left", padx=(10, 4), pady=7)
                 name = ctk.CTkLabel(row, text=f.name, font=self._font(bold=True), anchor="w")
                 name.pack(side="left")
-                on = f.is_on(self.cfg)
-                short = ctk.CTkLabel(row, text="already on" if on else f.short, text_color=style.MUTED,
-                                     anchor="w", font=self._font(style.HINT_SIZE))
+                status = (f"on (change it in Settings > {f.settings_page})" if locked else "on" if on else f.short)
+                short = ctk.CTkLabel(row, text=status, anchor="w", font=self._font(style.HINT_SIZE),
+                                     text_color=("#13865e", "#3cebaa") if on else style.MUTED)
                 short.pack(side="left", padx=8)
+                self.status_labels[f.key] = short
                 self._tag(row, f.hw).pack(side="right", padx=10)
-                text = f"{f.tip}\n\n{f.hw_text}"
-                for w in (row, name, short, box):
-                    tip(w, text)
-                    w.bind("<Button-1>", lambda _e, var=v: (var.set(not var.get()), self._count()), add="+") \
-                        if w is not box else None
+                # One description for the whole row (it covers the name, the checkbox and the tag too).
+                tip(row, f"{f.tip}\n\n{f.hw_text}")
+                if not locked:
+                    for w in (row, name, short):
+                        w.bind("<Button-1>", lambda _e, var=v: (var.set(not var.get()), self._count()), add="+")
+
+    def changes(self) -> tuple[list, list]:
+        """(features to turn on, features to turn off), from the ticks on the pick list."""
+        ticked = {k for k, v in self.pick_vars.items() if v.get()}
+        on = [f.key for f in FEATURES if f.key in ticked and f.key not in self.was_on]
+        off = [f.key for f in FEATURES if f.key in self.was_on and f.key not in ticked and not f.settings_page]
+        return on, off
 
     def _count(self):
-        n = sum(v.get() for v in self.pick_vars.values())
         if self.screen == 0:
-            self.next_btn.configure(text=f"Next ({n} picked)" if n else "Next")
+            on, off = self.changes()
+            for key in self.was_on:
+                lab, f = self.status_labels.get(key), BY_KEY[key]
+                if lab is not None and not f.settings_page:
+                    going = key in off
+                    lab.configure(text="turning off" if going else "on",
+                                  text_color=style.WARNING if going else ("#13865e", "#3cebaa"))
+            n = len(on) + len(off)
+            self.next_btn.configure(text=f"Next ({n} change{'s' if n != 1 else ''})" if n else "Next")
 
     def _feature_page(self, f: Feature):
         ctk = self.ctk
@@ -364,11 +412,11 @@ class ExtrasGuide:
         ctk = self.ctk
         p = ctk.CTkFrame(self.body, fg_color="transparent")
         self._text(p, "All set", size=style.TITLE_SIZE, bold=True)
-        if not self.picked:
+        if not self.picked and not self.turning_off:
             self._text(p, "You skipped everything, so nothing changes. You can come back any time from "
                           "Settings > General.", muted=True)
             return p
-        self._text(p, "Here's what you picked. Click Turn on to save.", muted=True)
+        self._text(p, "Here's what will change. Click Save to do it.", muted=True)
         box = ctk.CTkFrame(p, fg_color=style.CARD_BG)
         box.pack(fill="x", pady=(0, 8))
         inner = ctk.CTkFrame(box, fg_color="transparent")
@@ -387,6 +435,12 @@ class ExtrasGuide:
             lab.pack(side="left")
             tip(lab, f.tip)
             self._tag(row, f.hw).pack(side="right")
+        for key in self.turning_off:
+            f = BY_KEY[key]
+            row = ctk.CTkFrame(inner, fg_color="transparent")
+            row.pack(fill="x", pady=3)
+            ctk.CTkLabel(row, text="\u2715", text_color=style.MUTED).pack(side="left", padx=(0, 8))
+            ctk.CTkLabel(row, text=f"{f.name}  (turning off)", anchor="w", text_color=style.MUTED).pack(side="left")
         self._text(p, "Change any of these later in Settings. Find this guide again in Settings > General.",
                    size=style.HINT_SIZE, muted=True)
         return p
@@ -423,14 +477,14 @@ class ExtrasGuide:
         if n == 0:
             self._count()
         else:
-            self.next_btn.configure(text="Turn on" if n == last and self.picked else
+            self.next_btn.configure(text="Save" if n == last and (self.picked or self.turning_off) else
                                     "Close" if n == last else "Next")
 
     def next(self):
         if self.screen == 0:
-            self.picked = [f.key for f in FEATURES if self.pick_vars[f.key].get()]
-            if not self.picked:
-                self.problem_lab.configure(text="Tick at least one, or click Not now.")
+            self.picked, self.turning_off = self.changes()
+            if not self.picked and not self.turning_off:
+                self.problem_lab.configure(text="Nothing changed. Tick or untick one, or click Not now.")
                 return
             return self.show(1)
         if self.screen <= len(self.picked):
@@ -451,9 +505,10 @@ class ExtrasGuide:
             self.show(self.screen - 1)
 
     def finish(self):
-        if not self.picked:
+        if not self.picked and not self.turning_off:
             return self.close()
-        cfg, pages = apply_features(self.cfg, self.picked, {k: v.get() for k, v in self.values.items()})
+        cfg, pages = apply_features(self.cfg, self.picked, {k: v.get() for k, v in self.values.items()},
+                                    self.turning_off)
         config.save(cfg)
         self.cfg, self.done = cfg, True
         self.h.call("apply", cfg)
