@@ -227,3 +227,13 @@ No graphics card needed.
 5. Type "screenshot" in the search box. Expected: it jumps to Screen & audio and lights up the matching lines.
 6. General > "Startup and tray": switch on "Minimize to the tray instead of the taskbar" and click Save. Click the window's minimize button (_). Expected: the window disappears and is not on the taskbar. Right-click the Jarvis tray icon > Open settings. Expected: the window comes back.
 7. Switch it off, click Save, and minimize again. Expected: the window goes to the taskbar like a normal window.
+
+## 23. Jamaican voice from Gemini (online)
+Added: 2026-12-02
+Needs internet and a Gemini key. No graphics card needed.
+1. Settings > Personality: "Jamaican (light Patois)". Voice: pick "jamaican-gemini". Click Save.
+2. Say: "Hey Jarvis, what's the weather like, and should I bring a jacket?" Expected: a clean, natural Jamaican-accented voice (no buzz) starts within about 3 seconds and reads the whole reply.
+3. Ask 3 more questions. Expected: each reply is spoken in the same voice without long gaps between sentences.
+4. Unplug the internet (or turn Wi-Fi off) and ask: "Hey Jarvis, what time is it?" Expected: Jarvis still answers out loud in the local Jamaican voice (or says it's offline), it doesn't go silent or freeze.
+5. Put the voice back to what you like and Save.
+

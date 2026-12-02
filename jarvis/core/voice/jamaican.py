@@ -167,9 +167,9 @@ def _feed(inp, ids: np.ndarray) -> np.ndarray:
 
 
 def phrases(text: str) -> list[str]:
-    """A sentence split at , ; and : so each part can be spoken on its own with a pause between.
+    """A sentence split at , ; : . ! and ? so each part can be spoken on its own with a pause between.
     Parts with no speakable words are dropped; a number like "1,000" is not split."""
-    parts = re.split(r"(?<!\d)[,;:]|[,;:](?!\d)", text or "")
+    parts = re.split(r"(?<!\d)[,;:.!?]|[,;:.!?](?!\d)", text or "")
     return [p for p in (to_mms_text(p) for p in parts) if p]
 
 

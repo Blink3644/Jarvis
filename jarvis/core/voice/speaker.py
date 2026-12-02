@@ -3,6 +3,9 @@
 Online: edge-tts (Microsoft neural voices, default en-GB-RyanNeural).
 Offline / edge-tts failing: pyttsx3 (Windows' built-in voices).
 Voice "jamaican": Meta's MMS Jamaican model on this PC (jamaican.py), normal voice as fallback.
+Voice "jamaican-gemini": Gemini's speech models with a Jamaican accent (gemini_tts.py, online); queued
+sentences are sent together to save quota, audio is played as it streams in, and the local Jamaican
+voice takes over when Gemini is out of quota or unreachable.
 Sentences are synthesised on one thread and played on another, so the next sentence is
 being prepared while the current one plays. interrupt() stops everything at once.
 """
@@ -20,7 +23,7 @@ import time
 import numpy as np
 import sounddevice as sd
 
-from . import devices, jamaican
+from . import devices, gemini_tts, jamaican
 
 log = logging.getLogger(__name__)
 OUT_RATE = 24000
@@ -51,6 +54,11 @@ e.runAndWait()
 """
 
 
+def _gemini_key():
+    from ..secrets import get_api_key
+    return get_api_key()
+
+
 def has_words(text: str) -> bool:
     """False for chunks with nothing to say (e.g. '```', '**', '---'); edge-tts
     answers those with NoAudioReceived."""
@@ -68,7 +76,7 @@ def decode(data: bytes) -> np.ndarray:
 
 
 class Speaker:
-    def __init__(self, cfg, on_speaking=None):
+    def __init__(self, cfg, on_speaking=None, get_key=None):
         self.cfg = cfg
         self.on_speaking = on_speaking or (lambda b: None)
         self.say_q: queue.Queue = queue.Queue()
@@ -80,13 +88,15 @@ class Speaker:
         self.first_audio_at = 0.0
         self._speaking = False
         self._jamaican = jamaican.JamaicanVoice()   # cheap: the model loads on first use (jamaican.py)
+        self._gemini = gemini_tts.GeminiVoice(get_key or _gemini_key)
         threading.Thread(target=self._synth_loop, name="tts-synth", daemon=True).start()
         threading.Thread(target=self._play_loop, name="tts-play", daemon=True).start()
         threading.Thread(target=self._warm_up, name="tts-warm", daemon=True).start()
 
     def _warm_up(self):
         """The first online request is slow (~1.4 s); do one silently at startup."""
-        if self._jamaican_voice() is None and self.cfg.get("tts_voice") == jamaican.VOICE_ID:
+        if self._jamaican_voice() is None and self.cfg.get("tts_voice") in (jamaican.VOICE_ID,
+                                                                            gemini_tts.VOICE_ID):
             log.info("Jamaican voice not ready yet (downloading); the normal voice speaks until then")
         try:
             asyncio.run(self._edge("Ready."))
@@ -140,6 +150,10 @@ class Speaker:
             gen, text = self.say_q.get()
             if gen != self.gen:
                 continue                  # interrupt() already uncounted it
+            if self.cfg.get("tts_voice") == gemini_tts.VOICE_ID:
+                text = self._take_queued(gen, text)
+                if self._gemini_say(gen, text):
+                    continue
             try:
                 pcm = self.synth(text)
             except Exception:
@@ -157,9 +171,49 @@ class Speaker:
     OFFLINE_SECONDS = 30    # then retry the online voice after this long
     OFFLINE_TIMEOUT = 20    # the offline voice may never block longer than this
 
+    def _take_queued(self, gen: int, text: str) -> str:
+        """Join every sentence already waiting into one request (Gemini's daily limit counts requests).
+        The first sentence usually goes alone, so speech starts fast; the rest arrive while it plays."""
+        parts = [text]
+        while True:
+            try:
+                g, t = self.say_q.get_nowait()
+            except queue.Empty:
+                break
+            if g == gen:
+                parts.append(t)
+                with self.lock:
+                    self.pending = max(0, self.pending - 1)    # counted once for the whole batch
+        return " ".join(parts)
+
+    def _gemini_say(self, gen: int, text: str) -> bool:
+        """Stream Gemini's audio into the player. False = nothing was played, use the local voice."""
+        played = False
+        try:
+            for pcm in self._gemini.stream(text, OUT_RATE, self.cfg.get("gemini_tts_voice") or
+                                           gemini_tts.DEFAULT_SPEAKER, cancelled=lambda: gen != self.gen):
+                if not len(pcm):
+                    continue
+                with self.lock:
+                    if gen != self.gen:
+                        return True
+                    self.pending += 1               # one per chunk; the sentence's own count is released below
+                    self.play_q.put((gen, pcm))
+                played = True
+        except gemini_tts.QuotaUsedUp:
+            log.info("Gemini voice: all speech models used up for now; local Jamaican voice")
+        except Exception:
+            log.warning("Gemini voice failed for %r; local Jamaican voice", text[:60], exc_info=True)
+        if played:
+            with self.lock:
+                if gen == self.gen:
+                    self.pending = max(0, self.pending - 1)
+            return True
+        return False
+
     def _jamaican_voice(self):
         """The Jamaican voice if it's picked and ready (else None: the normal voice speaks)."""
-        if self.cfg.get("tts_voice") != jamaican.VOICE_ID:
+        if self.cfg.get("tts_voice") not in (jamaican.VOICE_ID, gemini_tts.VOICE_ID):
             return None
         try:
             return self._jamaican if self._jamaican.ready() else None
@@ -197,7 +251,7 @@ class Speaker:
     async def _edge(self, text: str) -> bytes:
         import edge_tts
         voice = self.cfg.get("tts_voice") or "en-GB-RyanNeural"
-        if voice == jamaican.VOICE_ID:
+        if voice in (jamaican.VOICE_ID, gemini_tts.VOICE_ID):
             voice = "en-GB-RyanNeural"    # while the Jamaican model downloads, or if it fails
         com = edge_tts.Communicate(text, voice,
                                    connect_timeout=4, receive_timeout=10)

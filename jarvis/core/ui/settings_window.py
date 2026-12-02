@@ -54,7 +54,7 @@ ORB_SIDE_LABELS = {"left": "Left", "right": "Right"}
 THEME_LABELS = dict(LOOK_LABELS)   # hud (Arc Reactor) | glass | tactical | waveform | orbit | neon | minimal
 SETTINGS_THEME_LABELS = dict(settings_themes.LABELS)   # standard (default) | one per pop-up look
 VOICES = ["en-GB-RyanNeural", "en-GB-ThomasNeural", "en-GB-SoniaNeural", "en-US-GuyNeural",
-          "en-US-AriaNeural", "en-US-ChristopherNeural", "jamaican"]
+          "en-US-AriaNeural", "en-US-ChristopherNeural", "jamaican", "jamaican-gemini"]
 DEFAULT_DEVICE = "(Windows default)"
 ALL_GAMES = "All games"   # "What Jarvis knows": a fact that is not tied to one game
 
@@ -174,7 +174,8 @@ HOVER = {
     "meter": "This bar moves when your microphone hears you. If it stays still, pick another mic.",
     "speaker": "Where Jarvis's voice plays.",
     "voice": "Jarvis's voice. The en-GB ones are British. \"jamaican\" runs on this PC (no graphics card "
-             "needed).",
+             "needed). \"jamaican-gemini\" sounds more natural but is online and uses your Gemini key's "
+             "free voice limit.",
     "stt_model": "The speech-to-text model on your processor. base.en is quick, small.en is a bit more "
                  "accurate but about a second slower. No graphics card needed.",
     "wake_model": "Which phrase wakes Jarvis. \"Hey Jarvis\" is built in. Trained custom wake words show "
@@ -1103,9 +1104,13 @@ class SettingsWindow:
         self._field(s, "Voice (pick one, or type any edge-tts voice name)",
                     lambda r: ctk.CTkComboBox(r, variable=v, values=VOICES, width=260), hover=HOVER["voice"])
         self._label(s, "\"jamaican\" = Meta's Jamaican voice on this PC (runs on the CPU, no graphics card "
-                       "needed; first use downloads ~115 MB; best with the Jamaican personality).", color="gray60")
+                       "needed; first use downloads ~115 MB; best with the Jamaican personality).\n"
+                       "\"jamaican-gemini\" = a more natural Jamaican voice from Google's Gemini (online, uses your "
+                       "Gemini key, no graphics card needed; about 100 free replies a day per voice model, then "
+                       "\"jamaican\" takes over).", color="gray60")
         self._index("Voice (pick one, or type any edge-tts voice name). \"jamaican\" = Meta's Jamaican voice "
-                    "on this PC (runs on the CPU, no graphics card needed)", None)
+                    "on this PC (runs on the CPU, no graphics card needed). \"jamaican-gemini\" = Gemini's "
+                    "Jamaican voice (online, uses your Gemini key)", None)
         s = self._section(p, "Wake word")
         self._check(s, "wake_enabled", c["wake_enabled"], "Wake word on")
         self._wake_picker(s)
