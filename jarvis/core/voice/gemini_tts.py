@@ -24,8 +24,11 @@ VOICE_ID = "jamaican-gemini"          # value of cfg["tts_voice"] that picks thi
 MODELS = ("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts", "gemini-3.1-flash-tts-preview",
           "gemini-2.5-flash-preview-tts")   # all free of charge; seen on the owner's key 2026-12-02
 DEFAULT_SPEAKER = "Charon"            # Gemini prebuilt voice (round 5 clip); cfg "gemini_tts_voice"
-PROMPT = ("Read this aloud in a warm, relaxed, natural Jamaican accent, like a friendly man from Kingston "
-          "talking to a friend. Keep the Patois words as they are. Only read the text, add nothing:\n\n")
+STYLE = ("warm, relaxed, natural Jamaican accent, like a friendly man from Kingston talking to a friend; "
+         "keep the Patois words as they are")
+# Gemini 3.8 speech models read ALL text aloud (seen 2026-12-02: "Wah gwaan." gave 14 s of speech), so
+# the accent goes in speech_metadata.style. Older models take the direction inside the text instead.
+PROMPT = "Read this aloud in a " + STYLE + ". Only read the text, add nothing:\n\n"
 MINUTE_BLOCK_S = 60
 TIMEOUT_MS = 20_000
 
@@ -113,8 +116,9 @@ class GeminiVoice:
         """Yield int16 audio chunks at out_rate as they arrive. Raises QuotaUsedUp when every speech
         model is over its limit, or the API error when Gemini can't be reached (caller falls back)."""
         client = self._get_client()
-        contents, config = PROMPT + text, self._config(speaker)
+        config = self._config(speaker)
         for model in self.available():
+            contents = _contents(model, text)
             got_audio = False
             try:
                 if self._stream_ok:
@@ -146,6 +150,12 @@ class GeminiVoice:
                     continue
                 raise
         raise QuotaUsedUp()
+
+
+def _contents(model: str, text: str):
+    if "3.8" in model:
+        return [{"role": "user", "parts": [{"text": text, "speech_metadata": {"style": STYLE}}]}]
+    return PROMPT + text
 
 
 def _parts(resp):

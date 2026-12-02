@@ -156,3 +156,11 @@ def test_interrupt_stops_gemini_playback(spk):
     gen, text = spk.say_q.get_nowait()
     assert spk._gemini_say(gen, text)
     assert spk.play_q.qsize() == 0 and spk.pending == 0
+
+
+def test_accent_goes_in_style_for_3_8_models_not_in_the_spoken_text():
+    c = gt._contents("gemini-3.8-flash-tts", "Wah gwaan.")
+    part = c[0]["parts"][0]
+    assert part["text"] == "Wah gwaan." and "Jamaican" in part["speech_metadata"]["style"]
+    old = gt._contents("gemini-2.5-flash-preview-tts", "Wah gwaan.")
+    assert old.endswith("Wah gwaan.") and "Jamaican" in old
