@@ -120,3 +120,13 @@ def test_live_capture_to_memory():
         return
     img = screen.grab(screen.window_rect(info["hwnd"]))
     assert img.size[0] > 0
+
+
+def test_capture_failure_is_plain(monkeypatch):
+    def broken(rect=None):
+        raise OSError("BitBlt failed")
+    monkeypatch.setattr(screen, "grab", broken)
+    monkeypatch.setattr(screen, "window_rect", lambda h: (0, 0, 100, 100))
+    media, err, title = screen.capture_window({"title": "Game", "exe": "g.exe", "hwnd": 5}, [])
+    assert media is None and title == "Game"
+    assert err == "I couldn't take a screenshot. The details are in the log."

@@ -112,8 +112,9 @@ def capture_window(info, words) -> tuple[Media | None, str | None, str]:
         log.exception("window capture failed, trying whole screen")
         try:
             img = grab(None)
-        except Exception as e:
-            return None, f"I couldn't capture the screen ({type(e).__name__}).", title
+        except Exception:
+            log.exception("whole-screen capture failed too")
+            return None, "I couldn't take a screenshot. The details are in the log.", title
     if is_black(img):
         return None, ("The capture came out black. If this is a game, switch it to borderless or "
                       "windowed mode and ask again."), title

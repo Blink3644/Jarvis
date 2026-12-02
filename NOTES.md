@@ -182,6 +182,8 @@
   `_NON_VISUAL` skips the screenshot for volume/music wording like "turn music up 20%", "down 10%", "louder",
   otherwise the screenshot taints the turn and spotify_volume asks for a yes; logs "auto-look: screenshot attached"),
   listen.py (PyAudioWPatch loopback; only when the request asks to listen/hear/song; loopback gives no frames in silence).
+  If recording or a screenshot fails, the user hears a plain line ("...The details are in the log."), never an exception name;
+  listen.py's own ValueError ("No input device matching ...") is passed through as is.
 - clipboard.py (added 2026-11-17, waiting for the user's test): copy_to_clipboard(text | last_answer) via ctypes Win32,
   sets the clipboard only (never pastes/types), max 20k chars, text never logged; brain sets registry.last_reply.
 - Live with Gemini (backup model, startfile faked): 13 requests all correct incl. confirmations. Not verified: real
