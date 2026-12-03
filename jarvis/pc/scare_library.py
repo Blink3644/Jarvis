@@ -32,7 +32,8 @@ def clean_name(text) -> str:
 def name_from_file(path) -> str:
     """'scary_foxy.png' -> 'scary foxy'."""
     stem = re.sub(r"\.[A-Za-z0-9]{1,5}$", "", str(path).replace("\\", "/").rsplit("/", 1)[-1])
-    return clean_name(stem.replace("-", " ").replace(".", " ")) or "scare"
+    name = clean_name(stem.replace("-", " ").replace(".", " ")) or "scare"
+    return name[0].upper() + name[1:]
 
 
 @dataclass

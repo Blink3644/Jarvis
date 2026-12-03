@@ -126,3 +126,13 @@ big JPEG shrinks to ≤ 1600 px and ≤ 4 MB, transparent PNG keeps alpha, mp3 �
 Exact class/function names, how the bulk handler is registered (`link.on_bulk(...)` or an option on
 `link.on`), the Small/Medium percentages after seeing them on screen, and card layout details within
 the mockup.
+
+## Addition (2026-12-03, owner-approved mockup `saved_scares_mockup.png`)
+
+- **Saved scares** on the sender PC: name, picture, optional sound, size, see-through, favourite star. Stored
+  prepared (PNG/WAV) in `%APPDATA%/Jarvis/scares/`; still sent fresh each time. Added/edited/starred/deleted in
+  Settings only, also by **dragging files** from File Explorer onto the card (`tkinterdnd2`; optional).
+- **"Call it" name** per paired PC on the sender side ("Carsen"), used by voice.
+- **Voice** (owner asked for it, replacing "not by voice" above): "jumpscare Carsen with Foxy", "scare Carsen
+  with a random favourite", "scare Carsen", "which scares do I have?". The receiving PC's switch and limits
+  still apply. No voice tool saves, deletes or changes scares, permissions or limits.

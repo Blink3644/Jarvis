@@ -33,8 +33,8 @@ def lib(tmp_path):
 
 
 def test_name_from_file():
-    assert sl.name_from_file(r"C:\Users\x\Downloads\scary_foxy.png") == "scary foxy"
-    assert sl.name_from_file("ghost-v2.final.webp") == "ghost v2 final"
+    assert sl.name_from_file(r"C:\Users\x\Downloads\scary_foxy.png") == "Scary foxy"
+    assert sl.name_from_file("ghost-v2.final.webp") == "Ghost v2 final"
     assert sl.clean_name("  Fo<x>y\n ") == "Foxy"
 
 

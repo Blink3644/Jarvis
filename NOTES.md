@@ -84,7 +84,11 @@
 - Sender re-encodes: picture → PNG ≤1600 px ≤4 MB (RGBA kept); sound → WAV mono 16-bit 24 kHz ≤5 s (miniaudio). Receiver accepts only that: PNG size checked before decoding, one frame; WAV via `wave` only. Memory only, never saved, never to the AI; log says only "jumpscare from <PC>".
 - Pop-up: `ScareWindow` on the overlay's Tk thread (`Overlay.jumpscare`), Pillow render (LANCZOS, 2x corner mask), layered window, click-through, monitor of the foreground window, fade 0.12 s / show 4 s / fade 0.4 s, Esc via a watch-only pynput listener. Sound via `registry.play_sound` (speaker `play_now`).
 - Settings page uses `link.extras["jumpscare_send" / "jumpscare_preview"]` (set by `pc/jumpscare.register`) so `core` doesn't import `pc`.
-- Checked here: unit tests (bulk transfer between two links on 127.0.0.1, hostile PNG/WAV inputs, size maths, render alpha), settings page screenshots under Xvfb. Not checked: the real pop-up window, Esc, click-through and sound on Windows (manual test 24).
+- Saved scares (sender PC): `jarvis/pc/scare_library.py`, `%APPDATA%/Jarvis/scares/` (scares.json + prepared `<id>.png`/`<id>.wav`, so originals can move). Favourites first; `find` is fuzzy (score >= 65, "foxie" -> Foxy); `pick_random` = random favourite, else any. Settings only (add/edit/star/delete); voice only reads.
+- Voice: `jumpscare_pc(pc, scare)` (side effect; empty/"random"/"favourite" -> random favourite) and `list_scares` (read-only), topic "jumpscare"; scare names and PC "Call it" names go into STT hint words.
+- "Call it" name per paired PC: `Peer.call_name` (sender side, settings only), `Peer.label`; `link_tools.find_peer` matches it and the PC's own name.
+- Drag and drop: `tkinterdnd2` 0.7.0 (tkdnd via `TkinterDnD._require(win)`, then `tkdnd::drop_target register` + `<<Drop>>` bound with Tcl directly because CTk widgets aren't DnDWrapper subclasses). If it fails to load, the page works without drops.
+- Checked here: unit tests (bulk transfer between two links on 127.0.0.1, hostile PNG/WAV inputs, size maths, render alpha, library, voice tools over a real link), settings page screenshots in all 8 themes under Xvfb (drop registration loads there too). Not checked: the real pop-up window, Esc, click-through, sound, real drag-and-drop and voice on Windows (manual tests 24, 25).
 
 ## Learn about me (2026-11-19) — `jarvis/pc/profile.py`, `Brain._maybe_learn`, `tests/test_pc_profile.py`
 - Opt-in `learn_about_me` (Settings > General, off by default). After a conversation ends (end_conversation,
