@@ -22,7 +22,15 @@ PERMISSIONS = {
     "jumpscare": "Jumpscares: let it pop up pictures on my screen",
 }
 DEFAULT_PERMISSIONS = {"presence": True, "intercom": True, "jumpscare": False}
-SCARE_SIZES = ("small", "medium", "fit")      # receiver's "biggest size allowed" (and the sender's choice)
+SCARE_SIZES = ("small", "medium", "fit")
+
+
+def clean_call_name(text) -> str:
+    """A short spoken name for a paired PC: letters, digits, spaces, ' and - only, max 30 characters."""
+    if not isinstance(text, str):
+        return ""
+    keep = "".join(c for c in text if c.isalnum() or c in " '-")
+    return " ".join(keep.split())[:30]      # receiver's "biggest size allowed" (and the sender's choice)
 
 
 @dataclass
@@ -38,6 +46,7 @@ class Peer:
     permissions: dict = field(default_factory=lambda: dict(DEFAULT_PERMISSIONS))
     scare_max_size: str = "medium"   # jumpscares from this PC: biggest size shown here
     scare_volume: int = 40           # jumpscares from this PC: sound volume limit here, 0-100 %
+    call_name: str = ""              # what the user here says for that PC ("Carsen"); only on this PC
 
     def __post_init__(self):
         if self.scare_max_size not in SCARE_SIZES:
@@ -45,6 +54,12 @@ class Peer:
         if type(self.scare_volume) is not int:
             self.scare_volume = 40
         self.scare_volume = max(0, min(100, self.scare_volume))
+        self.call_name = clean_call_name(self.call_name)
+
+    @property
+    def label(self) -> str:
+        """The name the user here knows that PC by."""
+        return self.call_name or self.name
 
     def allows(self, perm: str) -> bool:
         return bool(self.permissions.get("presence")) and bool(self.permissions.get(perm))
@@ -106,6 +121,7 @@ class PeerStore:
             if old:
                 peer.permissions = dict(old.permissions)
                 peer.scare_max_size, peer.scare_volume = old.scare_max_size, old.scare_volume
+                peer.call_name = old.call_name
             self._peers[peer.device_id] = peer
             self.save()
 
@@ -136,6 +152,14 @@ class PeerStore:
                     peer.scare_max_size = max_size
                 if volume is not None:
                     peer.scare_volume = max(0, min(100, int(volume)))
+                self.save()
+
+    def set_call_name(self, device_id: str, name: str) -> None:
+        """What the user here says for that PC (settings window only)."""
+        with self._lock:
+            peer = self._peers.get(device_id)
+            if peer:
+                peer.call_name = clean_call_name(name)
                 self.save()
 
     def update_seen(self, device_id: str, address: str = "", port: int = 0) -> None:

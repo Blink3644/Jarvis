@@ -11,16 +11,21 @@ Safety ("nothing malicious can come through"):
   bombs, one frame only), WAV read with Python's own `wave` module (no audio codec on this side).
 - Nothing received is saved to disk, sent to the AI, or logged (only "jumpscare from <PC>").
 - The receiver's own limits win: biggest size and sound volume, set per PC in its settings window.
-There is no voice tool for any of this.
+By voice you can only SEND a saved scare ("jumpscare Carsen with Foxy") or list them; saving scares,
+permissions and limits are settings-window only.
 """
 import io
 import logging
+import re
 import threading
 import time
 import warnings
 import wave
 
 import numpy as np
+
+from jarvis.core.registry import Tool
+from jarvis.core.safe_text import safe_line
 
 log = logging.getLogger(__name__)
 
@@ -172,16 +177,18 @@ def make_handler(registry, clock=time.monotonic):
     return ready, handle
 
 
-# ---------- sending (settings window) ----------
-def _prepare(image_path, sound_path):
-    if not image_path:
+# ---------- sending (settings window and voice) ----------
+def prepare_files(image_path, sound_path, need_picture=True):
+    """(PNG bytes or None, WAV bytes or None) from files on this PC. Raises BadMedia with a plain sentence."""
+    image = sound = None
+    if image_path:
+        try:
+            image = prepare_image(image_path)
+        except Exception:
+            log.info("jumpscare: picture unreadable", exc_info=True)
+            raise BadMedia("I couldn't open that picture. Try a PNG or JPG.") from None
+    elif need_picture:
         raise BadMedia("Choose a picture first.")
-    try:
-        image = prepare_image(image_path)
-    except Exception:
-        log.info("jumpscare: picture unreadable", exc_info=True)
-        raise BadMedia("I couldn't open that picture. Try a PNG or JPG.") from None
-    sound = None
     if sound_path:
         try:
             sound = prepare_sound(sound_path)
@@ -191,49 +198,169 @@ def _prepare(image_path, sound_path):
     return image, sound
 
 
-def send_jumpscare(device_id: str, image_path, sound_path, size: str, see_through: int) -> str:
-    """Send one scare. Returns a plain sentence for the settings card; never raises."""
+def _clean_body(size, see_through) -> dict:
+    return {"size": size if size in SIZES else "medium",
+            "see_through": max(0, min(SEE_THROUGH_MAX, int(see_through)))}
+
+
+def send_files(device_id: str, image: bytes, sound: bytes | None, size: str, see_through: int,
+               what: str = "") -> tuple[bool, str]:
+    """Send prepared files. (sent?, plain sentence); never raises."""
     from jarvis.core.link import LinkError, link
-    try:
-        image, sound = _prepare(image_path, sound_path)
-    except BadMedia as e:
-        return str(e)
     peer = link.store.get(device_id)
     if not peer:
-        return "Pick a paired PC to send it to."
+        return False, "Pick a paired PC to send it to."
     parts = {"image": image, **({"sound": sound} if sound else {})}
-    body = {"size": size if size in SIZES else "medium",
-            "see_through": max(0, min(SEE_THROUGH_MAX, int(see_through)))}
     try:
-        link.send_bulk(device_id, "jumpscare", body, parts)
+        link.send_bulk(device_id, "jumpscare", _clean_body(size, see_through), parts)
     except LinkError as e:
-        return str(e)
+        return False, str(e)
     except Exception:
         log.exception("jumpscare send failed")
-        return f"Sending to {peer.name} failed. Details are in the log."
-    return f"Sent to {peer.name}."
+        return False, f"Sending to {peer.label} failed. Details are in the log."
+    return True, f"Sent {what + ' ' if what else ''}to {peer.label}."
+
+
+def send_jumpscare(device_id: str, image_path, sound_path, size: str, see_through: int) -> str:
+    """Send one scare made from files. Returns a plain sentence for the settings card; never raises."""
+    try:
+        image, sound = prepare_files(image_path, sound_path)
+    except BadMedia as e:
+        return str(e)
+    return send_files(device_id, image, sound, size, see_through)[1]
+
+
+def send_saved(device_id: str, scare_id: str) -> str:
+    from .scare_library import library
+    s = library().get(scare_id)
+    if not s:
+        return "That scare isn't saved any more."
+    try:
+        image, sound = library().files(scare_id)
+    except OSError:
+        log.exception("saved scare files missing")
+        return f"The files for {s.name} are missing. Delete it and add it again."
+    return send_files(device_id, image, sound, s.size, s.see_through, what=s.name)[1]
+
+
+def _show_here(registry, image: bytes, sound: bytes | None, size: str, see_through: int) -> str:
+    try:
+        img, pcm = read_image(image), (read_sound(sound) if sound else None)
+    except BadMedia:
+        return "That picture couldn't be shown."
+    registry.ui_event("jumpscare", {"image": img, **_clean_body(size, see_through)})
+    if pcm is not None:
+        registry.play_sound(limit_volume(pcm, 40))
+    return "Showing it here. Press Esc to close it."
 
 
 def make_preview(registry):
     def preview(image_path, sound_path, size: str, see_through: int) -> str:
         """Show it on this PC exactly as it's sent (receiver limits aside)."""
         try:
-            image, sound = _prepare(image_path, sound_path)
-            img, pcm = read_image(image), (read_sound(sound) if sound else None)
+            image, sound = prepare_files(image_path, sound_path)
         except BadMedia as e:
             return str(e)
-        registry.ui_event("jumpscare", {"image": img, "size": size if size in SIZES else "medium",
-                                        "see_through": max(0, min(SEE_THROUGH_MAX, int(see_through)))})
-        if pcm is not None:
-            registry.play_sound(limit_volume(pcm, 40))
-        return "Showing it here. Press Esc to close it."
+        return _show_here(registry, image, sound, size, see_through)
     return preview
+
+
+def make_preview_saved(registry):
+    def preview_saved(scare_id: str) -> str:
+        from .scare_library import library
+        s = library().get(scare_id)
+        if not s:
+            return "That scare isn't saved any more."
+        image, sound = library().files(scare_id)
+        return _show_here(registry, image, sound, s.size, s.see_through)
+    return preview_saved
+
+
+# ---------- voice ----------
+def _wants_random(scare: str) -> bool:
+    """'', 'random', 'a random favourite', 'any of my favourites', 'surprise me' -> True."""
+    t = " ".join(str(scare or "").lower().split())
+    return not t or bool(re.search(r"\b(?:random|surprise|any|whatever|favou?rites?)\b", t))
+
+
+def jumpscare_pc(pc: str = "", scare: str = "") -> dict:
+    """Voice: send a saved scare (or a random favourite) to a linked PC."""
+    from jarvis.core.link import link
+    from . import link_tools
+    from .scare_library import library
+    lib = library()
+    if not lib.all():
+        return {"error": "You have no saved scares yet. Add some in Settings > Linked PCs > Saved scares."}
+    peers = link.store.all() if link.running else []
+    p = link_tools.find_peer(pc, peers)
+    if not p:
+        names = ", ".join(x.label for x in peers)
+        return {"error": f"Which PC? Linked: {names}." if names else "No other PCs are linked yet."}
+    s = lib.find(scare) if scare and lib.find(scare) else (lib.pick_random() if _wants_random(scare) else None)
+    if not s:
+        return {"error": f"I don't have a scare called {safe_line(scare, 30)}. Saved: {', '.join(lib.names())}."}
+    sent, msg = send_files(p.device_id, *lib.files(s.id), s.size, s.see_through, what=s.name)
+    return {"ok": True, "message": msg} if sent else {"error": msg}
+
+
+def list_scares() -> dict:
+    from .scare_library import library
+    scares = library().all()
+    if not scares:
+        return {"scares": [], "note": "None saved yet (Settings > Linked PCs > Saved scares)."}
+    return {"scares": [s.name + (" (favourite)" if s.favorite else "") for s in scares]}
+
+
+def _confirm_text(args) -> str:
+    return f"send the {safe_line(args.get('scare') or 'random', 30)} jumpscare to {safe_line(args.get('pc'), 30) or 'that PC'}"
+
+
+def _voice_available() -> bool:
+    from jarvis.core.link import link
+    from .scare_library import library
+    return bool(link.listening and link.store.all() and library().all())
+
+
+def _hint_words() -> list[str]:
+    from jarvis.core.link import link
+    from .scare_library import library
+    return library().names() + [p.call_name for p in link.store.all() if p.call_name]
+
+
+def topic_match(text: str) -> bool:
+    return bool(re.search(r"\b(?:jump ?scare|scare|scares|spook|prank)\b", (text or "").lower()))
 
 
 def register(registry, cfg) -> None:
     from jarvis.core.link import link
+    from .scare_library import library
     ready, handle = make_handler(registry)
     link.on("jumpscare", "jumpscare", handle, parts={"image": IMAGE_MAX_BYTES, "sound": SOUND_MAX_BYTES},
             ready=ready)
     link.extras["jumpscare_send"] = send_jumpscare
     link.extras["jumpscare_preview"] = make_preview(registry)
+    link.extras["jumpscare_send_saved"] = send_saved
+    link.extras["jumpscare_preview_saved"] = make_preview_saved(registry)
+    link.extras["scare_library"] = library
+    link.extras["hint_words"] = lambda: registry.add_hint_words(_hint_words())
+    try:
+        registry.add_hint_words(_hint_words())
+    except Exception:
+        log.debug("scare hint words unavailable", exc_info=True)
+    registry.register(Tool(
+        name="jumpscare_pc",
+        description="Prank: pop one of the user's saved jumpscare pictures up on another of their linked Jarvis "
+                    "PCs, e.g. 'jumpscare Carsen with Foxy' or 'scare Carsen with a random favourite'. "
+                    "pc: the PC's name as the user said it. scare: the saved scare's name, or 'random' (a random "
+                    "favourite; also when the user names none). Only when the user asks to send one.",
+        handler=jumpscare_pc, module="pc", visual=False, available=_voice_available, confirm_text=_confirm_text,
+        parameters={"type": "object", "properties": {"pc": {"type": "string"}, "scare": {"type": "string"}},
+                    "required": ["pc"]}))
+    registry.register(Tool(
+        name="list_scares",
+        description="List the user's saved jumpscares by name (favourites marked).",
+        handler=list_scares, module="pc", visual=False, side_effect=False, available=_voice_available,
+        parameters={"type": "object", "properties": {}}))
+
+
+TOPICS = [("jumpscare", topic_match, ["jumpscare_pc", "list_scares"])]

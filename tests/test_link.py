@@ -398,7 +398,7 @@ def test_no_voice_tool_touches_pairing_or_permissions():
             mod.register(r, {})
     for n, t in r.tools.items():
         words = (n + " " + " ".join(t.parameters.get("properties", {}))).lower()
-        for banned in ("pair", "permission", "unpair", "link_enabled", "allow", "remote", "peer", "scare"):
+        for banned in ("pair", "permission", "unpair", "link_enabled", "allow", "remote", "peer", "volume_limit", "max_size", "favorite", "save_scare", "delete_scare"):
             assert banned not in words, (n, banned)
 
 

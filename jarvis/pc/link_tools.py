@@ -42,10 +42,10 @@ def find_peer(name: str, peers=None):
     best, score = None, 0
     from rapidfuzz import fuzz
     for p in peers:
-        n = p.name.lower()
-        s = 100 if want == n else fuzz.WRatio(want, n)
-        if s > score:
-            best, score = p, s
+        for n in {p.name.lower(), p.call_name.lower()} - {""}:
+            s = 100 if want == n else fuzz.WRatio(want, n)
+            if s > score:
+                best, score = p, s
     return best if score >= 70 else None
 
 
@@ -53,7 +53,7 @@ def topic_match(text: str) -> bool:
     t = (text or "").lower()
     if re.search(r"\b(?:" + _WORDS + r")\b", t):
         return True
-    return any(p.name.lower() in t for p in _peers())
+    return any(n and n in t for p in _peers() for n in (p.name.lower(), p.call_name.lower()))
 
 
 # ---------- tools ----------
