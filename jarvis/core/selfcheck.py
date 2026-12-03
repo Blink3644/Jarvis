@@ -205,8 +205,9 @@ def check_mic(env) -> Result:
     wanted = env.cfg.get("mic_device", "")
     idx = devices.resolve("input", wanted, env.cfg.get("allowed_virtual_mics", ()))
     if idx is None:
-        return Result("Microphone", PROBLEM, f'"{wanted or "Windows default mic"}" isn\'t plugged in. '
-                                             "Pick a mic in Settings > Voice.")
+        if not wanted:
+            return Result("Microphone", PROBLEM, "No microphone found. Plug one in, or check Windows' sound settings.")
+        return Result("Microphone", PROBLEM, f'"{wanted}" isn\'t plugged in. Pick a mic in Settings > Voice.')
     import sounddevice as sd
     devices.com_init()
     got = []
@@ -223,6 +224,8 @@ def check_speaker(env) -> Result:
     from .voice import devices
     wanted = env.cfg.get("speaker_device", "")
     if devices.resolve("output", wanted) is None:
+        if not wanted:
+            return Result("Speaker", PROBLEM, "No speaker or headphones found. Plug one in, or check Windows' sound settings.")
         return Result("Speaker", PROBLEM, f'"{wanted}" isn\'t plugged in, so Jarvis uses the Windows default. '
                                           "Pick one in Settings > Voice.")
     return Result("Speaker", OK, f'"{wanted or "Windows default"}" is there')
@@ -408,7 +411,7 @@ def main(argv=None) -> int:
     from . import logs
     logs.setup(get_key=secrets.get_api_key, file="selfcheck.log")
     cfg = config.load()
-    print("Jarvis self-check. This takes about a minute; a window may flash while it draws the screens.\n")
+    print("Jarvis self-check. This takes about 2 minutes; windows flash while it draws the screens.\n")
     env = Env(cfg)
 
     def show(r):

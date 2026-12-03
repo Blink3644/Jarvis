@@ -242,7 +242,7 @@ def test_screens_result_text():
     r = screens_check.result_from(96, 8, 7, [], [])
     assert r.status == OK and r.detail.startswith("12 Settings pages in 8 themes and 7 pop-up looks drawn")
     r = screens_check.result_from(96, 8, 7, ['Tactical > AI: "Keys are k..."'] * 2, [])
-    assert r.status == PROBLEM and "1 cut-off text," in r.detail and "See pictures" in r.detail
+    assert r.status == PROBLEM and "1 cut-off text, e.g. AI: \"Keys are k...\" (in 1 theme)" in r.detail and "See pictures" in r.detail
 
 
 def test_old_pictures_are_cleared(jarvis_home):

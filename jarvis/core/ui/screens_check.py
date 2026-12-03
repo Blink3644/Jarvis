@@ -264,8 +264,13 @@ def contact_sheet(tiles, title, cols=4) -> Image.Image:
 def result_from(pages_done, n_themes, n_looks, cut_off, popup_problems) -> Result:
     problems = list(popup_problems)
     if cut_off:
-        uniq = list(dict.fromkeys(cut_off))
-        problems.append(f"{len(uniq)} cut-off text{'s' * (len(uniq) != 1)}, e.g. " + "; ".join(uniq[:3]))
+        # "Theme > Page: text" -> one entry per page and text, with how many themes show it
+        themes: dict = {}
+        for c in dict.fromkeys(cut_off):
+            theme, _, rest = c.partition(" > ")
+            themes.setdefault(rest or theme, set()).add(theme)
+        items = [f"{where} (in {len(t)} theme{'s' * (len(t) != 1)})" for where, t in themes.items()]
+        problems.append(f"{len(items)} cut-off text{'s' * (len(items) != 1)}, e.g. " + "; ".join(items[:3]))
     drawn = (f"{pages_done // max(1, n_themes)} Settings pages in {n_themes} themes and "
              f"{n_looks} pop-up looks drawn")
     if problems:
