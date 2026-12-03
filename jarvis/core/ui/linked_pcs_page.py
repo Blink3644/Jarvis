@@ -20,6 +20,44 @@ PICTURE_TYPES = [("Pictures", "*.png *.jpg *.jpeg *.gif *.webp *.bmp"), ("All fi
 SOUND_TYPES = [("Sounds", "*.mp3 *.wav *.ogg *.flac"), ("All files", "*.*")]
 
 
+class Choice:
+    """A row of buttons where one is picked (Small / Medium / Fit to screen). Built from normal buttons so
+    every settings theme colours it right: the picked one is a main (accent) button, the rest are outlined."""
+
+    def __init__(self, ctk, parent, values, current, command=None):
+        self.frame = ctk.CTkFrame(parent, fg_color="transparent")
+        self.command, self.value, self.buttons = command, current, {}
+        for v in values:
+            b = ctk.CTkButton(self.frame, text=v, width=max(64, 9 * len(v) + 24), height=28,
+                              command=lambda v=v: self._pick(v))
+            b.pack(side="left", padx=(0, 4))
+            self.buttons[v] = b
+        self._paint()
+
+    def pack(self, **kw):
+        self.frame.pack(**kw)
+
+    def get(self):
+        return self.value
+
+    def set(self, value):
+        self.value = value
+        self._paint()
+
+    def _pick(self, value):
+        self.set(value)
+        if self.command:
+            self.command(value)
+
+    def _paint(self):
+        for v, b in self.buttons.items():
+            if v == self.value:
+                b.configure(fg_color=style.ACCENT, hover_color=style.ACCENT_HOVER, text_color=style.BUTTON_TEXT,
+                            border_width=0)
+            else:
+                b.configure(**style.SECONDARY)
+
+
 class LinkedPage:
     def __init__(self, sw, tab):
         """sw: the SettingsWindow (for its helpers and form variables)."""
@@ -111,8 +149,7 @@ class LinkedPage:
         self.scare_sound_label = ctk.CTkLabel(r, text="(none)", anchor="w", text_color=style.MUTED)
         self.scare_sound_label.pack(side="left", padx=4)
         r = row("Size")
-        self.scare_size = ctk.CTkSegmentedButton(r, values=list(SIZE_LABELS.values()))
-        self.scare_size.set(SIZE_LABELS["fit"])
+        self.scare_size = Choice(ctk, r, list(SIZE_LABELS.values()), SIZE_LABELS["fit"])
         self.scare_size.pack(side="left")
         r = row("See-through")
         self.scare_see = ctk.CTkSlider(r, from_=0, to=80, number_of_steps=16, width=220,
@@ -151,11 +188,11 @@ class LinkedPage:
             with Image.open(path) as im:
                 im.seek(0)
                 im = im.convert("RGBA")
-                im.thumbnail((192, 128), Image.LANCZOS)          # 2x, so it stays sharp at 150-200 % scaling
+                im.thumbnail((192, 128), Image.BOX)          # 2x, so it stays sharp at 150-200 % scaling
             w, h = im.size
-            mask = Image.new("L", (w * 2, h * 2), 0)              # rounded corners, smoothed (no jagged edge)
-            ImageDraw.Draw(mask).rounded_rectangle((0, 0, w * 2 - 1, h * 2 - 1), radius=24, fill=255)
-            im.putalpha(ImageChops.multiply(im.getchannel("A"), mask.resize((w, h), Image.LANCZOS)))
+            mask = Image.new("L", (w * 4, h * 4), 0)              # rounded corners, smoothed (no jagged edge)
+            ImageDraw.Draw(mask).rounded_rectangle((0, 0, w * 4 - 1, h * 4 - 1), radius=48, fill=255)
+            im.putalpha(ImageChops.multiply(im.getchannel("A"), mask.resize((w, h), Image.BOX)))
             size = (max(1, w // 2), max(1, h // 2))
             self.scare_thumb.configure(image=self.ctk.CTkImage(light_image=im, dark_image=im, size=size), text="")
             self.scare_picture = path
@@ -329,11 +366,9 @@ class LinkedPage:
         r = ctk.CTkFrame(box, fg_color="transparent")
         r.pack(fill="x", padx=40, pady=2)
         ctk.CTkLabel(r, text="Biggest size allowed", anchor="w", width=170).pack(side="left")
-        seg = ctk.CTkSegmentedButton(r, values=list(SIZE_LABELS.values()),
-                                     command=lambda label, d=dev: self._set_scare_limits(
-                                         d, max_size=next(k for k, v in SIZE_LABELS.items() if v == label)))
-        seg.set(SIZE_LABELS[peer.scare_max_size])
-        seg.pack(side="left")
+        Choice(ctk, r, list(SIZE_LABELS.values()), SIZE_LABELS[peer.scare_max_size],
+               command=lambda label, d=dev: self._set_scare_limits(
+                   d, max_size=next(k for k, v in SIZE_LABELS.items() if v == label))).pack(side="left")
         r = ctk.CTkFrame(box, fg_color="transparent")
         r.pack(fill="x", padx=40, pady=(2, 6))
         ctk.CTkLabel(r, text="Sound volume limit", anchor="w", width=170).pack(side="left")

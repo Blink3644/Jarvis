@@ -1,6 +1,6 @@
 """A picture that pops up over everything for a few seconds (used for jumpscares from a linked PC).
 
-Smooth and see-through: drawn with Pillow (LANCZOS resize, rounded corners from a 2x supersampled mask),
+Smooth and see-through: drawn with Pillow (halo-free resize, rounded corners from a 4x supersampled mask),
 shown as a per-pixel alpha layered window (layered.py), so transparent PNGs keep their holes and
 the edges have no jagged pixels. Clicks pass through it to whatever is underneath; it never takes focus.
 Esc closes it (a key listener that only watches, so the game still gets the key). It fades out by itself.
@@ -43,11 +43,14 @@ def scare_rect(img_w: int, img_h: int, screen: tuple[int, int, int, int], size: 
 def render(img, w: int, h: int, see_through: int):
     """The picture at w x h with soft rounded corners; alpha = its own alpha x corners x (1 - see-through)."""
     from PIL import Image, ImageChops, ImageDraw
-    out = img.convert("RGBA").resize((w, h), Image.LANCZOS)
+    src = img.convert("RGBA")
+    # BOX when shrinking, BILINEAR when enlarging: smooth, and unlike LANCZOS they never "ring", which would
+    # leave a faint light halo along hard edges of transparent PNGs. (Pillow premultiplies alpha itself.)
+    out = src.resize((w, h), Image.BOX if w <= src.width else Image.BILINEAR)
     r = max(2, round(min(w, h) * 0.04))
-    mask = Image.new("L", (w * 2, h * 2), 0)
-    ImageDraw.Draw(mask).rounded_rectangle((0, 0, w * 2 - 1, h * 2 - 1), radius=r * 2, fill=255)
-    mask = mask.resize((w, h), Image.LANCZOS)
+    mask = Image.new("L", (w * 4, h * 4), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, w * 4 - 1, h * 4 - 1), radius=r * 4, fill=255)
+    mask = mask.resize((w, h), Image.BOX)          # 4x4 average: 17 smooth edge shades, no ringing
     keep = max(0, min(100, 100 - int(see_through)))
     level = Image.new("L", (w, h), round(255 * keep / 100))
     alpha = ImageChops.multiply(ImageChops.multiply(out.getchannel("A"), mask), level)

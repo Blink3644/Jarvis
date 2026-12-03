@@ -52,3 +52,15 @@ def test_fade_in_hold_fade_out():
     assert abs(w.alpha_at(0.06) - 0.5) < 1e-9 and w.alpha_at(1.0) == 1.0
     w.closing_at = 4.0
     assert abs(w.alpha_at(4.2) - 0.5) < 1e-9 and w.alpha_at(4.5) == 0.0
+
+
+def test_no_halo_along_transparent_edges():
+    """A hard-edged transparent PNG, shrunk and enlarged, must not get a light/dark ring next to its edge."""
+    img = Image.new("RGBA", (300, 300), (0, 0, 0, 0))
+    for x in range(150, 300):
+        for y in range(300):
+            img.putpixel((x, y), (200, 30, 30, 255))
+    for w in (97, 520):
+        a = scare.render(img, w, w, 0).getchannel("A")
+        row = [a.getpixel((i, w // 2)) for i in range(w)]
+        assert row == sorted(row)                        # alpha only rises across the edge: no ringing

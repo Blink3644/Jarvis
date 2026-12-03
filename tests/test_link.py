@@ -426,7 +426,7 @@ def test_linked_page_builds_with_fake_widgets(monkeypatch, tmp_path):
     lk.store.set_permission("d1", "jumpscare", True)
     p = page.LinkedPage(sw, mock.MagicMock())
     p.refresh()
-    p.scare_size.get.return_value = "Fit to screen"
+    p.scare_size.set("Fit to screen")
     p.scare_see.get.return_value = 30.0
     p._send_scare()
     assert said[-1] == "Choose a picture first."
