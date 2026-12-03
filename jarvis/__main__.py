@@ -1,5 +1,5 @@
 """Jarvis entry point. Run:  python -m jarvis --gui   (tray + on-screen panel + settings window)
-Console test front end:  python -m jarvis   (add --text for typing only)
+Console test front end:  python -m jarvis   (add --text for typing only; --self-check = selfcheck.bat)
 
 Voice runs in the background; you can still type questions and /commands here.
 The tray icon and settings window replace this in Stage A4.
@@ -318,6 +318,9 @@ def main():
         sys.stdout.reconfigure(encoding="utf-8")
     except Exception:
         pass
+    if "--self-check" in sys.argv:          # selfcheck.bat: runs next to a running Jarvis, changes nothing
+        from jarvis.core import selfcheck
+        sys.exit(selfcheck.main())
     logs.setup(get_key=secrets.get_api_key)
     from jarvis import __version__
     logging.getLogger("jarvis").info("Jarvis %s starting from %s", __version__, Path(__file__).resolve().parent.parent)
