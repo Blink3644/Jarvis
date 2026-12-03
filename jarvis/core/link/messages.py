@@ -11,6 +11,8 @@ import uuid
 
 VERSION = 1
 MAX_BYTES = 16 * 1024
+BULK_MAX = 5 * 1024 * 1024      # all parts of one bulk transfer together
+CHUNK_CHARS = 12000             # base64 chars per bulk_chunk (9000 bytes), well under MAX_BYTES
 
 # field -> (type, limit). For str the limit is the max length; for int it's the max value (min 0).
 _ID = (str, 64)
@@ -29,6 +31,10 @@ SCHEMAS: dict[str, dict[str, tuple[type, int]]] = {
     "ping": {},                                                              # L1 presence
     "pong": {"name": _NAME},
     "intercom": {"text": (str, 300)},                                        # L2 intercom (cut to 120 on arrival)
+    # bulk transfer: a file sent in pieces on one connection (see transport.py); limits checked before data
+    "bulk_begin": {"for_type": (str, 32), "part": (str, 16), "bytes": (int, BULK_MAX), "sha256": (str, 64)},
+    "bulk_chunk": {"data": (str, CHUNK_CHARS)},                              # base64
+    "jumpscare": {"size": (str, 8), "see_through": (int, 80)},              # sent after its bulk parts
     # replies
     "ok": {},
     "error": {"code": (str, 32), "message": (str, 200)},

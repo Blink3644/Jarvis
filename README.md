@@ -106,6 +106,7 @@ Settings → About shows the same list.
 | "What do you know about me?" | With **Learn about me** on (Settings → Memory & privacy), Jarvis picks up lasting facts from what you say (your games, people, likes) and uses them later. "Forget that my dog is called Max" removes one; say "off the record" to keep a sentence out |
 | "Clip that" | Saves the last stretch of gameplay with OBS. Settings → Integrations → OBS explains the setup |
 | "Is the laptop on?" / "Tell the living room dinner's ready" | Only if you link Jarvis PCs in your home (Settings → Linked PCs, off by default). The other PC says "Message from Gaming PC: dinner's ready." |
+| Send a jumpscare (Settings → Linked PCs) | A prank: a picture (and optional sound) pops up on another linked PC, partly see-through, for a few seconds. That PC has to turn Jumpscares on for you first, and sets its own size and volume limits. Esc closes it. Save scares with a name (drag pictures in) and say "Jarvis, jumpscare Carsen with Foxy" or "scare Carsen with a random favourite". No graphics card needed. |
 | "Stop" | Stops Jarvis talking. Pressing Right Ctrl does the same |
 
 Jarvis always asks first before it closes apps, shuts down or restarts.
@@ -127,7 +128,7 @@ What you say to Jarvis is turned into text **on your PC**. The text of your ques
 - **Learn about me** (off by default): what you said is sent once more to the backup model to pick out lasting facts, and the facts that fit a question are sent with it. They're kept in `%APPDATA%\Jarvis\profile.json`.
 - **Spotify:** if you connect it, Jarvis uses your Spotify login to search and control playback. Spotify only lets Premium accounts that the Jarvis app owner has added (5 people max) use the built-in connection; anyone else can paste their own Client ID in settings.
 
-**Linked PCs** (off by default): if you pair Jarvis on two PCs in your home, they talk directly over your home network, encrypted. Only "is it on?" and short intercom messages cross the network; nothing goes to any AI service because of it, and nothing (notes, history, settings) is shared between the PCs. It only works on networks Windows calls **Private**.
+**Linked PCs** (off by default): if you pair Jarvis on two PCs in your home, they talk directly over your home network, encrypted. Only "is it on?", short intercom messages and jumpscare pictures/sounds you send cross the network; nothing goes to any AI service because of it, and nothing (notes, history, settings) is shared between the PCs. It only works on networks Windows calls **Private**.
 
 **Free tiers may use your data to improve the provider's products.** On Google's free tier, people at Google may read it. Don't share anything you wouldn't want seen.
 

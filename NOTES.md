@@ -77,6 +77,19 @@
 - `linked_pcs` is brings_data (peer names come from the other PC), so a side-effect tool later in that turn needs a yes.
 - Checked here: 43 tests (two links on 127.0.0.1), zeroconf announce/browse on one Linux box. Not checked: two real Windows PCs, Windows Firewall prompt, the PowerShell network check, the settings page on screen (no Tk in the cloud box), tray submenu.
 
+## Jumpscares on a linked PC (2026-12-02, waiting for a two-PC test) — `jarvis/pc/jumpscare.py`, `jarvis/core/ui/scare.py`, bulk transfer in `jarvis/core/link/transport.py`
+- Design/plan: `docs/superpowers/specs/2026-12-02-linked-pc-jumpscare-design.md`, `docs/superpowers/plans/2026-12-02-linked-pc-jumpscare.md`. Owner decisions: prank (no accept box), Esc closes, clicks pass through, receiver sets size cap + volume limit, biggest size = fit to screen, transparent PNGs work.
+- Permission `jumpscare` per peer, **off by default**; per-peer `scare_max_size` (small/medium/fit, default medium) and `scare_volume` (0-100, default 40) in peers.json, settings window only. No voice tool.
+- Bulk transfer: `link.on(type, perm, fn, parts={name: max bytes}, ready=fn)` / `link.send_bulk(...)`. One connection: `bulk_begin` (answered ok/error; permission, `ready` (mute, 30 s cooldown) and one-at-a-time checked before any data) → `bulk_chunk`s (base64, 12 000 chars) → the request. Declared sizes, sha256, part names and a 20 s deadline enforced; 5 MB total.
+- Sender re-encodes: picture → PNG ≤1600 px ≤4 MB (RGBA kept); sound → WAV mono 16-bit 24 kHz ≤5 s (miniaudio). Receiver accepts only that: PNG size checked before decoding, one frame; WAV via `wave` only. Memory only, never saved, never to the AI; log says only "jumpscare from <PC>".
+- Pop-up: `ScareWindow` on the overlay's Tk thread (`Overlay.jumpscare`), Pillow render (LANCZOS, 2x corner mask), layered window, click-through, monitor of the foreground window, fade 0.12 s / show 4 s / fade 0.4 s, Esc via a watch-only pynput listener. Sound via `registry.play_sound` (speaker `play_now`).
+- Settings page uses `link.extras["jumpscare_send" / "jumpscare_preview"]` (set by `pc/jumpscare.register`) so `core` doesn't import `pc`.
+- Saved scares (sender PC): `jarvis/pc/scare_library.py`, `%APPDATA%/Jarvis/scares/` (scares.json + prepared `<id>.png`/`<id>.wav`, so originals can move). Favourites first; `find` is fuzzy (score >= 65, "foxie" -> Foxy); `pick_random` = random favourite, else any. Settings only (add/edit/star/delete); voice only reads.
+- Voice: `jumpscare_pc(pc, scare)` (side effect; empty/"random"/"favourite" -> random favourite) and `list_scares` (read-only), topic "jumpscare"; scare names and PC "Call it" names go into STT hint words.
+- "Call it" name per paired PC: `Peer.call_name` (sender side, settings only), `Peer.label`; `link_tools.find_peer` matches it and the PC's own name.
+- Drag and drop: `tkinterdnd2` 0.7.0 (tkdnd via `TkinterDnD._require(win)`, then `tkdnd::drop_target register` + `<<Drop>>` bound with Tcl directly because CTk widgets aren't DnDWrapper subclasses). If it fails to load, the page works without drops.
+- Checked here: unit tests (bulk transfer between two links on 127.0.0.1, hostile PNG/WAV inputs, size maths, render alpha, library, voice tools over a real link), settings page screenshots in all 8 themes under Xvfb (drop registration loads there too). Not checked: the real pop-up window, Esc, click-through, sound, real drag-and-drop and voice on Windows (manual tests 24, 25).
+
 ## Learn about me (2026-11-19) — `jarvis/pc/profile.py`, `Brain._maybe_learn`, `tests/test_pc_profile.py`
 - Opt-in `learn_about_me` (Settings > General, off by default). After a conversation ends (end_conversation,
   clear, shutdown) or every `LEARN_EVERY`=8 questions, one background request to `model_fallback` extracts lasting

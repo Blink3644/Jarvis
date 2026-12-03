@@ -65,7 +65,9 @@ class Registry:
         self.warm_ups: list[Callable[[], None]] = []
         # set by the front end: speak + show text later (timers); UI events (e.g. "pc_audio", {"on": True})
         self.announce: Callable[[str], None] = lambda text: log.info("announce (no front end yet)")
-        self.ui_event: Callable[[str, dict], None] = lambda name, data: log.debug("ui event %s %s", name, data)
+        self.ui_event: Callable[[str, dict], None] = lambda name, data: log.debug("ui event %s", name)
+        # set by the front end: play int16 mono 24 kHz samples on the selected speaker (e.g. a jumpscare sound)
+        self.play_sound: Callable = lambda pcm: log.info("play_sound (no front end yet)")
         # set by the front end: True while the tray "Mute mic" is on (e.g. intercom from another PC is refused)
         self.is_muted: Callable[[], bool] = lambda: False
         # set when the user interrupts (says "stop" / presses push-to-talk); long tools should check it

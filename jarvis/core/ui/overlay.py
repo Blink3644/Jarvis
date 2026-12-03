@@ -133,6 +133,17 @@ class Overlay:
         """Run fn() on the panel's Tk thread (used to open the settings window)."""
         self._put("call", fn)
 
+    def jumpscare(self, image, size, see_through):
+        """Pop a picture up over everything for a few seconds (from a linked PC, or Settings' preview)."""
+        def show():
+            if self.root is None:
+                return
+            if getattr(self, "_scare", None) is None:
+                from jarvis.core.ui.scare import ScareWindow
+                self._scare = ScareWindow(self.root)
+            self._scare.show(image, size, see_through)
+        self.call(show)
+
     def status(self, state):
         self._put("status", state)
 

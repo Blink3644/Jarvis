@@ -76,7 +76,7 @@ class ConsoleUI:
 
 PC_MODULES = ("apps", "media", "system", "weather", "timers", "notes", "routines",
               "games", "screen", "listen", "clipboard", "obs_clip", "google_calendar", "clickup", "spotify", "profile",
-              "briefings", "link_tools")
+              "briefings", "link_tools", "jumpscare")
 
 
 
@@ -129,8 +129,15 @@ def wire_front_end(ui, va):
     def ui_event(name, data):
         if name == "pc_audio":
             ui.notice("Listening to PC audio..." if data.get("on") else "Stopped listening to PC audio.")
+        elif name == "jumpscare" and hasattr(ui, "jumpscare"):
+            ui.jumpscare(data["image"], data["size"], data["see_through"])
+
+    def play_sound(pcm):
+        if va:
+            va.speaker.play_now(pcm)
     registry.announce = announce
     registry.ui_event = ui_event
+    registry.play_sound = play_sound
     registry.is_muted = lambda: bool(va and va.muted)
 
 

@@ -8,7 +8,8 @@ import pytest
 
 from jarvis.core.link import discovery as disc
 from jarvis.core.link import identity, messages, pairing
-from jarvis.core.link.peers import Peer, PeerStore
+from jarvis.core.link.messages import BadMessage, make, parse
+from jarvis.core.link.peers import PERMISSIONS, Peer, PeerStore
 from jarvis.core.link.transport import Link, LinkError, Offline, split_address
 from jarvis.core.registry import Registry
 from tests.conftest import MemoryKeyring
@@ -397,7 +398,7 @@ def test_no_voice_tool_touches_pairing_or_permissions():
             mod.register(r, {})
     for n, t in r.tools.items():
         words = (n + " " + " ".join(t.parameters.get("properties", {}))).lower()
-        for banned in ("pair", "permission", "unpair", "link_enabled", "allow", "remote", "peer"):
+        for banned in ("pair", "permission", "unpair", "link_enabled", "allow", "remote", "peer", "volume_limit", "max_size", "favorite", "save_scare", "delete_scare"):
             assert banned not in words, (n, banned)
 
 
@@ -419,5 +420,238 @@ def test_linked_page_builds_with_fake_widgets(monkeypatch, tmp_path):
     assert said and "Turn on" in said[-1]                # link is off: plain message, no crash
     p._set_perm("d1", "intercom", False)
     assert not lk.store.get("d1").allows("intercom")
+    assert not hasattr(p, "scare_target")               # no jumpscare module loaded: no card
+    from PIL import Image
+    from jarvis.pc.scare_library import ScareLibrary
+    lib = ScareLibrary(tmp_path / "scares")
+    pic = tmp_path / "scary_foxy.png"
+    Image.new("RGBA", (60, 40), (200, 90, 40, 255)).save(pic)
+    sent = []
+    lk.extras["jumpscare_send"] = lambda *a: "Sent to Laptop."
+    lk.extras["jumpscare_preview"] = lambda *a: "Showing it here."
+    lk.extras["jumpscare_send_saved"] = lambda dev, sid: sent.append((dev, sid)) or "Sent Foxy to Laptop."
+    lk.extras["jumpscare_preview_saved"] = lambda sid: "Showing it here."
+    lk.extras["scare_library"] = lambda: lib
+    lk.store.set_permission("d1", "jumpscare", True)
+    p = page.LinkedPage(sw, mock.MagicMock())
+    p.refresh()
+    p.scare_size.set("Fit to screen")
+    p.scare_see.get.return_value = 30.0
+    p._send_scare()
+    assert said[-1] == "Choose a picture first."
+    p.scare_picture = "face.png"
+    p.scare_target.get.return_value = "Laptop"
+    assert p._scare_choice() == ("fit", 30) and p.scare_to == {"Laptop": "d1"}
+    p._preview_scare()
+    assert said[-1] == "Showing it here."
+    # saved scares: drop a picture, it fills the form named after the file; save; star; send; delete
+    p.add_dropped([str(tmp_path / "notes.txt")])
+    assert "Drop a picture" in said[-1]
+    p.add_dropped([str(pic), str(tmp_path / "scream.mp3")])
+    assert p.scare_picture == str(pic) and p.scare_sound.endswith("scream.mp3")
+    p.scare_name.insert.assert_called_with(0, "Scary foxy")
+    p.scare_sound = None
+    p.scare_name.get.return_value = "Foxy"
+    p._save_scare()
+    assert lib.names() == ["Foxy"] and "Saved Foxy" in said[-1]
+    p._star(lib.all()[0].id, True)
+    assert lib.all()[0].favorite
+    import time as _t
+    p.busy = False
+    p._send_random()
+    for _ in range(50):
+        if sent:
+            break
+        _t.sleep(0.02)
+    assert sent == [("d1", lib.all()[0].id)]
+    p._open_form(edit=lib.all()[0].id)
+    p.scare_name.get.return_value = "Foxy 2"
+    p._save_scare()
+    assert lib.names() == ["Foxy 2"]
+    p._delete_scare(lib.all()[0].id, "Foxy 2")
+    assert lib.names() == []
+    p._set_call_name("d1", "Carsen")
+    assert lk.store.get("d1").label == "Carsen"
+    p._set_scare_limits("d1", max_size="fit", volume=80)
+    assert (lk.store.get("d1").scare_max_size, lk.store.get("d1").scare_volume) == ("fit", 80)
     p._remove("d1", "Laptop")
     assert lk.store.all() == []
+
+
+# ---------- jumpscares: permission, per-PC limits, bulk message types ----------
+def test_jumpscare_off_by_default():
+    assert not _peer().allows("jumpscare")
+    assert "jumpscare" in PERMISSIONS
+
+
+def test_scare_limits_round_trip(tmp_path):
+    s = PeerStore(tmp_path / "peers.json")
+    s.add(_peer())
+    assert (s.get("d1").scare_max_size, s.get("d1").scare_volume) == ("medium", 40)
+    s.set_scare_limits("d1", max_size="fit", volume=75)
+    s2 = PeerStore(tmp_path / "peers.json")
+    assert (s2.get("d1").scare_max_size, s2.get("d1").scare_volume) == ("fit", 75)
+    with pytest.raises(ValueError):
+        s2.set_scare_limits("d1", max_size="huge")
+    s2.set_scare_limits("d1", volume=150)
+    assert s2.get("d1").scare_volume == 100
+    s2.add(_peer(name="Laptop 2"))                   # pairing again keeps the limits
+    assert s2.get("d1").scare_max_size == "fit"
+
+
+def test_old_or_odd_peers_file_gets_scare_defaults(tmp_path):
+    p = tmp_path / "peers.json"
+    p.write_text(json.dumps({"peers": [{"device_id": "d1", "name": "L", "fingerprint": "f", "cert_pem": "c",
+                                        "scare_max_size": "giant", "scare_volume": "loud"}]}))
+    peer = PeerStore(p).get("d1")
+    assert (peer.scare_max_size, peer.scare_volume) == ("medium", 40)
+
+
+def test_bulk_messages_schema():
+    for t, body in (("bulk_begin", {"for_type": "jumpscare", "part": "image", "bytes": 1000, "sha256": "ab" * 32}),
+                    ("bulk_chunk", {"data": "QUJD"}), ("jumpscare", {"size": "fit", "see_through": 30})):
+        assert parse(make(t, **body)) == (t, body)
+    with pytest.raises(BadMessage):
+        make("bulk_chunk", data="A" * 12001)
+    with pytest.raises(BadMessage):
+        make("jumpscare", size="fit", see_through=81)
+
+
+# ---------- bulk transfer (files in pieces) ----------
+def _bulk_on(lk, got, ready=None, parts=None):
+    def fn(peer, body, blobs):
+        got.append((peer.name, body, blobs))
+        return "ok", {}
+    lk.on("jumpscare", "jumpscare", fn, parts=parts or {"image": 50_000, "sound": 10_000}, ready=ready)
+
+
+def _bulk_pair(pcs, allow=True):
+    a, b = pcs
+    _pair(a, b)
+    if allow:
+        a.store.set_permission(a.store.all()[0].device_id, "jumpscare", True)
+    return b.store.all()[0].device_id
+
+
+BODY = {"size": "fit", "see_through": 30}
+
+
+def test_bulk_success(pcs):
+    a, b = pcs
+    got = []
+    _bulk_on(a, got)
+    bid = _bulk_pair(pcs)
+    img, snd = bytes(range(256)) * 117 + b"x", b"\x01\x02" * 2500
+    assert b.send_bulk(bid, "jumpscare", BODY, {"image": img, "sound": snd})[0] == "ok"
+    assert got == [("Laptop", BODY, {"image": img, "sound": snd})]
+
+
+def test_bulk_permission_off_refused_before_data(pcs):
+    a, b = pcs
+    got = []
+    _bulk_on(a, got)
+    bid = _bulk_pair(pcs, allow=False)
+    with pytest.raises(LinkError, match="doesn't allow"):
+        b.send_bulk(bid, "jumpscare", BODY, {"image": b"x" * 100})
+    assert got == []
+
+
+def test_bulk_ready_refusal(pcs):
+    a, b = pcs
+    got = []
+    _bulk_on(a, got, ready=lambda peer: "busy")
+    bid = _bulk_pair(pcs)
+    with pytest.raises(LinkError, match="Wait"):
+        b.send_bulk(bid, "jumpscare", BODY, {"image": b"x" * 100})
+    assert got == []
+
+
+@pytest.mark.parametrize("parts", [{"image": b"x" * 50_001}, {"other": b"x"}])
+def test_bulk_declared_too_big_or_unknown_part(pcs, parts):
+    a, b = pcs
+    got = []
+    _bulk_on(a, got)
+    bid = _bulk_pair(pcs)
+    with pytest.raises(LinkError, match="safety checks"):
+        b.send_bulk(bid, "jumpscare", BODY, parts)
+    assert got == []
+
+
+def test_bulk_older_jarvis_says_update(pcs):
+    a, b = pcs
+    bid = _bulk_pair(pcs)                 # a has no jumpscare handler (like an older Jarvis)
+    with pytest.raises(LinkError, match="Update Jarvis"):
+        b.send_bulk(bid, "jumpscare", BODY, {"image": b"x"})
+
+
+def _raw_bulk(b, a, steps, timeout=5):
+    """Connect to a as b, authenticate, then send the given raw messages; return the last reply type."""
+    import asyncio
+    from jarvis.core.link.transport import auth_payload
+    peer = b.store.all()[0]
+
+    async def run():
+        ws, _ = await b._open("127.0.0.1", a.port)
+        try:
+            _, hb = messages.parse(await ws.recv())
+            await ws.send(messages.make("auth", device_id=b.me.device_id,
+                                        sig=b.me.sign(auth_payload(hb["nonce"], peer.fingerprint, b.me.device_id))))
+            last = None
+            for kind, msg in steps:
+                if kind == "send":
+                    await ws.send(msg)
+                elif kind == "recv":
+                    last = messages.parse(await asyncio.wait_for(ws.recv(), timeout))[0]
+                elif kind == "sleep":
+                    await asyncio.sleep(msg)
+            return last
+        except Exception as e:
+            return type(e).__name__
+        finally:
+            await ws.close()
+    return b._run(run(), timeout=30)
+
+
+def _begin(part, data, declared=None, sha=None):
+    import hashlib
+    return messages.make("bulk_begin", for_type="jumpscare", part=part, bytes=declared or len(data),
+                         sha256=sha or hashlib.sha256(data).hexdigest())
+
+
+def _chunk(data):
+    import base64
+    return messages.make("bulk_chunk", data=base64.b64encode(data).decode())
+
+
+def test_bulk_more_bytes_than_declared_or_bad_hash(pcs):
+    a, b = pcs
+    got = []
+    _bulk_on(a, got)
+    _bulk_pair(pcs)
+    data = b"y" * 1000
+    over = [("send", _begin("image", data)), ("recv", None), ("send", _chunk(data[:600])),
+            ("send", _chunk(data)), ("recv", None)]
+    assert _raw_bulk(b, a, over) == "error"
+    bad = [("send", _begin("image", data, sha="0" * 64)), ("recv", None), ("send", _chunk(data)), ("recv", None)]
+    assert _raw_bulk(b, a, bad) == "error"
+    dup = [("send", _begin("image", data)), ("recv", None), ("send", _chunk(data)),
+           ("send", _begin("image", data)), ("recv", None)]
+    assert _raw_bulk(b, a, dup) == "error"
+    plain = [("send", messages.make("jumpscare", **BODY)), ("recv", None)]
+    assert _raw_bulk(b, a, plain) == "error"             # bulk-only type sent without its files
+    assert got == []
+
+
+def test_bulk_stalled_sender_times_out(pcs, monkeypatch):
+    import jarvis.core.link.transport as tr
+    monkeypatch.setattr(tr, "BULK_TIMEOUT_S", 0.5)
+    a, b = pcs
+    got = []
+    _bulk_on(a, got)
+    bid = _bulk_pair(pcs)
+    data = b"z" * 2000
+    stall = [("send", _begin("image", data)), ("recv", None), ("send", _chunk(data[:100])), ("sleep", 1.0),
+             ("recv", None)]
+    assert _raw_bulk(b, a, stall) in ("error", "ConnectionClosedOK", "ConnectionClosedError")
+    assert b.send_bulk(bid, "jumpscare", BODY, {"image": data})[0] == "ok"      # not stuck "busy"
+    assert len(got) == 1

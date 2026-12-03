@@ -237,3 +237,33 @@ Needs internet and a Gemini key. No graphics card needed.
 4. Unplug the internet (or turn Wi-Fi off) and ask: "Hey Jarvis, what time is it?" Expected: Jarvis still answers out loud in the local Jamaican voice (or says it's offline), it doesn't go silent or freeze.
 5. Put the voice back to what you like and Save.
 
+
+## 24. Jumpscares on a linked PC
+Added: 2026-12-02
+You need: two Windows PCs with Jarvis, already paired (test 1, steps 1-3). PC A gets pranked, PC B sends. Have a picture ready on PC B (a normal photo, and if you can, a PNG with a see-through background) and a short sound (MP3 or WAV). No graphics card needed.
+1. On PC B: Settings > Linked PCs, scroll to "Send a jumpscare". Pick PC A under "Send to", click "Choose picture..." and pick the photo, click "Send jumpscare". Expected: PC B says PC A doesn't allow that (jumpscares are off until PC A turns them on).
+2. On PC A: under Paired PCs, switch on "Jumpscares" for PC B. Expected: "Biggest size allowed" (Medium) and "Sound volume limit" (40 %) appear under it.
+3. On PC B: click "Preview here". Expected: the picture pops up on PC B itself, smooth rounded edges, partly see-through, and fades out after about 4 seconds.
+4. On PC B: choose the sound too, set Size to "Fit to screen", click "Send jumpscare". Expected: on PC A the picture pops up instantly with the sound, at Medium size (PC A's limit), partly see-through. PC B says "Sent to <PC A>."
+5. On PC A: set "Biggest size allowed" to "Fit to screen". Wait 30 seconds, then send again from PC B. Expected: the picture fills PC A's screen as far as it fits, without being stretched.
+6. Try sending again within 30 seconds. Expected: PC B says to wait a few seconds.
+7. On PC A, open a game or app in borderless/windowed mode. Send again from PC B, and while it shows, click on it on PC A. Expected: the click goes through to the game (the picture doesn't close or take focus). Press Esc. Expected: the picture fades out straight away.
+8. Send the PNG with a see-through background, size Small. Expected: on PC A it appears small in the top-right corner, and its see-through parts show the screen behind it (no box around it).
+9. On PC A, set "Sound volume limit" to 0 %, send with the sound. Expected: the picture shows with no sound. Then try 100 % (careful with headphones). Expected: louder than at 40 %.
+10. On PC A, right-click the tray icon and click Mute mic, then send. Expected: PC B says PC A has its microphone muted; nothing pops up. Unmute afterwards.
+11. On PC A, switch "Jumpscares" off for PC B. Expected: sending is refused again, as in step 1.
+
+## 25. Saved scares, voice and drag-and-drop
+Added: 2026-12-03
+You need: the two paired PCs from test 24, with Jumpscares on for PC B on PC A. No graphics card needed.
+1. On PC B: Settings > Linked PCs, under Paired PCs, type a name you can say for PC A in "Call it" (for example "Carsen") and press Enter. Expected: "Saved."
+2. Drag a picture from File Explorer onto the "Send a jumpscare" box. Expected: the "Add a scare" form opens with the picture and a name taken from the file. Drag a sound onto the open form. Expected: the sound's name appears next to "Sound".
+3. Change the name to "Foxy", click "Save scare". Expected: Foxy appears in the list with its picture. Add a second scare called "Ghost" with "+ Add a scare..." (no dragging).
+4. Click the star next to Ghost. Expected: it turns gold and Ghost moves to the top.
+5. Click Preview on Foxy. Expected: it pops up on PC B itself. Click Edit on Foxy, change the size to Small, click "Save changes". Expected: the list shows "Small".
+6. Say on PC B: "Hey Jarvis, jumpscare Carsen with Foxy." Expected: Foxy pops up on PC A, and Jarvis says it sent Foxy to Carsen.
+7. Wait 30 seconds. Say: "Hey Jarvis, scare Carsen with a random favourite." Expected: Ghost pops up on PC A (the only favourite).
+8. Say: "Hey Jarvis, which scares do I have?" Expected: Jarvis lists Ghost and Foxy.
+9. Say: "Hey Jarvis, jumpscare Carsen with Freddy." Expected: Jarvis says there's no scare called Freddy and names the saved ones. Nothing pops up.
+10. Close Jarvis on PC B and start it again. Expected: Foxy and Ghost are still in the list (even if you moved or deleted the original files).
+11. Click Delete on Foxy and confirm. Expected: it's gone from the list.
