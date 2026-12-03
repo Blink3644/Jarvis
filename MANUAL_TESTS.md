@@ -1,6 +1,6 @@
 # Tests to run on a real PC
 
-For version: 0.1.10
+For version: 0.1.11
 
 GitHub already tests the code for every change. This list is only what a computer can't check by itself:
 talking to Jarvis, listening to it, clicking around, or using two PCs. You don't need to be a programmer.
