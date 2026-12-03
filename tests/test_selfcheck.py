@@ -188,7 +188,7 @@ def test_clickup_refused(monkeypatch):
             raise clickup.ClickUpError("ClickUp refused the token.")
     monkeypatch.setattr(clickup, "Client", Client)
     r = sc.check_clickup(Env(cfg(clickup_enabled=True)))
-    assert r.status == PROBLEM and "Connect it again" in r.detail
+    assert r.status == PROBLEM and "Connect again" in r.fix and "Connect" in sc.report([r])
 
 
 def test_linked_pcs():
@@ -242,7 +242,7 @@ def test_screens_result_text():
     r = screens_check.result_from(96, 8, 7, [], [])
     assert r.status == OK and r.detail.startswith("12 Settings pages in 8 themes and 7 pop-up looks drawn")
     r = screens_check.result_from(96, 8, 7, ['Tactical > AI: "Keys are k..."'] * 2, [])
-    assert r.status == PROBLEM and "1 cut-off text, e.g. AI: \"Keys are k...\" (in 1 theme)" in r.detail and "See pictures" in r.detail
+    assert r.status == PROBLEM and "1 cut-off text, e.g. AI: \"Keys are k...\" (in 1 theme)" in r.detail and "See pictures" in r.fix
 
 
 def test_old_pictures_are_cleared(jarvis_home):
@@ -316,11 +316,24 @@ def test_tests_window_has_the_self_check(monkeypatch):
         top = mt.open_window(ctk, root)
         panel = top.self_check
         assert panel.run_btn.cget("text") == "Run self-check"
-        panel.show(Result("Spotify", SKIP, "Not set up"))
-        panel.show(Result("Spotify", OK, "Connected"))
-        dot, detail = panel.rows["Spotify"]
-        assert dot.cget("text") == mt.ICONS["ok"] and dot.circle.cget("fg_color") == mt.GOOD and detail.cget("text") == "Connected"
-        panel.results = [Result("Spotify", OK, "Connected")]
+        panel.results = [Result("Spotify", OK, "Connected"), Result("Mic", PROBLEM, "USB Mic missing",
+                                                                     short="Mic not found", fix="Plug it in."),
+                         Result("Calendar", SKIP, "Not set up")]
+        panel.show_results()
+        texts = []
+
+        def walk(w):
+            for c in w.winfo_children():
+                try:
+                    texts.append(c.cget("text"))
+                except Exception:
+                    pass
+                walk(c)
+        walk(panel.banner)
+        walk(panel.box)
+        assert "1 thing needs a look" in texts and "Mic not found" in texts and "Fix: Plug it in." in texts
+        assert "Working" in texts and "Calendar" in texts
+        assert "USB Mic missing" in texts           # the details are there, just folded away
         panel.copy()
         assert "[PASS] Spotify: Connected" in top.clipboard_get()
         top.destroy()

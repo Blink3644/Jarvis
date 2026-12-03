@@ -33,7 +33,13 @@ RATE = 16000                              # what the wake word and speech-to-tex
 class Result:
     area: str
     status: str
-    detail: str
+    detail: str                           # the full story (shown in the drop-down and in the report)
+    short: str = ""                       # a few words for the row ("Working", "Sign-in stopped working")
+    fix: str = ""                         # what the user should do, for a problem
+
+    @property
+    def headline(self) -> str:
+        return self.short or {OK: "Working", SKIP: "Not set up"}.get(self.status, self.detail)
 
 
 class Env:
@@ -79,9 +85,11 @@ def check_ai_keys(env) -> Result:
             log.info("self-check: %s unreachable: %s", name, ex)
             bad.append(f"{name} (can't reach it)")
     if bad:
-        return Result("AI keys", PROBLEM, "Not working: " + ", ".join(bad) + ". Check them in Settings > AI.")
+        return Result("AI keys", PROBLEM, "Not working: " + ", ".join(bad) + ".", short="A key isn't working",
+                      fix="Settings > AI: paste the key again and click Test key.")
     if not good:
-        return Result("AI keys", PROBLEM, "No AI key is saved. Add one in Settings > AI.")
+        return Result("AI keys", PROBLEM, "No AI key is saved.", short="No AI key",
+                      fix="Settings > AI: paste a key and click Test key.")
     return Result("AI keys", OK, _and(good) + (" key works" if len(good) == 1 else " keys work"))
 
 
@@ -142,7 +150,8 @@ def check_wake_word(env) -> Result:
     if score >= need:
         return Result("Wake word", OK, f'"Hey Jarvis" scored {score:.2f} (it wakes at {need:.2f})')
     return Result("Wake word", PROBLEM, f'A computer voice saying "Hey Jarvis" scored only {score:.2f} '
-                                        f"(it wakes at {need:.2f}). Try Settings > Voice > Test wake word.")
+                                        f"(it wakes at {need:.2f}). Real voices often score higher.",
+                  short="Score was low", fix='Settings > Voice: click "Test wake word" and say it yourself.')
 
 
 def check_hearing(env) -> Result:
@@ -159,7 +168,8 @@ def check_hearing(env) -> Result:
     heard = (stt.transcribe(clip) or "").strip()
     if all(w in heard.lower() for w in HEARD_WORDS):
         return Result("Hearing", OK, f'Jarvis said "{TEST_SENTENCE}" to itself and heard "{heard}"')
-    return Result("Hearing", PROBLEM, f'Jarvis said "{TEST_SENTENCE}" to itself but heard "{heard or "nothing"}"')
+    return Result("Hearing", PROBLEM, f'Jarvis said "{TEST_SENTENCE}" to itself but heard "{heard or "nothing"}".',
+                  short="Didn't hear it right", fix="Send your results to the owner.")
 
 
 # ---------- voices ----------
@@ -188,7 +198,8 @@ def check_voices(env) -> Result:
         else:
             problems.append("the Gemini Jamaican voice needs a Gemini key")
     if problems:
-        return Result("Voices", PROBLEM, _cap("; ".join(problems)) + ".")
+        return Result("Voices", PROBLEM, _cap("; ".join(problems)) + ".", short="A voice can't speak",
+                      fix="Check the internet, then run the self-check again.")
     return Result("Voices", OK, _and(parts) + " can speak")
 
 
@@ -201,13 +212,16 @@ def check_mic(env) -> Result:
         age = time.monotonic() - getattr(mic, "last_frame", 0.0)
         if age < 3:
             return Result("Microphone", OK, f'"{mic.name}" is open and sending sound')
-        return Result("Microphone", PROBLEM, f'"{mic.name}" is open but has sent nothing for {age:.0f} s')
+        return Result("Microphone", PROBLEM, f'"{mic.name}" is open but has sent nothing for {age:.0f} s.',
+                      short="Mic is silent", fix="Unplug the mic and plug it back in.")
     wanted = env.cfg.get("mic_device", "")
     idx = devices.resolve("input", wanted, env.cfg.get("allowed_virtual_mics", ()))
     if idx is None:
         if not wanted:
-            return Result("Microphone", PROBLEM, "No microphone found. Plug one in, or check Windows' sound settings.")
-        return Result("Microphone", PROBLEM, f'"{wanted}" isn\'t plugged in. Pick a mic in Settings > Voice.')
+            return Result("Microphone", PROBLEM, "Windows has no microphone.", short="No mic found",
+                          fix="Plug a mic in, then run the self-check again.")
+        return Result("Microphone", PROBLEM, f'"{wanted}" isn\'t plugged in.', short="Mic not plugged in",
+                      fix="Plug it in, or pick another mic in Settings > Voice.")
     import sounddevice as sd
     devices.com_init()
     got = []
@@ -217,7 +231,8 @@ def check_mic(env) -> Result:
     name = sd.query_devices(idx)["name"]
     if got:
         return Result("Microphone", OK, f'"{name}" opens and sends sound')
-    return Result("Microphone", PROBLEM, f'"{name}" opened but sent no sound')
+    return Result("Microphone", PROBLEM, f'"{name}" opened but sent no sound.', short="Mic is silent",
+                  fix="Unplug the mic and plug it back in.")
 
 
 def check_speaker(env) -> Result:
@@ -225,9 +240,10 @@ def check_speaker(env) -> Result:
     wanted = env.cfg.get("speaker_device", "")
     if devices.resolve("output", wanted) is None:
         if not wanted:
-            return Result("Speaker", PROBLEM, "No speaker or headphones found. Plug one in, or check Windows' sound settings.")
-        return Result("Speaker", PROBLEM, f'"{wanted}" isn\'t plugged in, so Jarvis uses the Windows default. '
-                                          "Pick one in Settings > Voice.")
+            return Result("Speaker", PROBLEM, "Windows has no speaker or headphones.", short="No speaker found",
+                          fix="Plug in speakers or headphones.")
+        return Result("Speaker", PROBLEM, f'"{wanted}" isn\'t plugged in, so Jarvis uses the Windows default.',
+                      short="Speaker not plugged in", fix="Plug it in, or pick another in Settings > Voice.")
     return Result("Speaker", OK, f'"{wanted or "Windows default"}" is there')
 
 
@@ -239,7 +255,8 @@ def check_calendar(env) -> Result:
     get_events, _add, _brief = gc.make_tools(env.cfg)
     out = get_events(1)                      # read only; titles stay on the PC (only "it worked" is shown)
     if out.get("error"):
-        return Result("Calendar", PROBLEM, out["error"])
+        return Result("Calendar", PROBLEM, out["error"], short="Can't read the calendar",
+                      fix="Settings > Integrations > Google Calendar: connect it again.")
     return Result("Calendar", OK, "Connected, today's events can be read")
 
 
@@ -251,7 +268,8 @@ def check_clickup(env) -> Result:
     try:
         clickup.Client(token).user()
     except clickup.ClickUpError as e:
-        return Result("ClickUp", PROBLEM, f"{e} Connect it again in Settings > Integrations.")
+        return Result("ClickUp", PROBLEM, str(e), short="Sign-in stopped working",
+                      fix="Settings > Integrations > ClickUp: click Connect again.")
     return Result("ClickUp", OK, "Connected")
 
 
@@ -262,7 +280,8 @@ def check_spotify(env) -> Result:
     try:
         spotify.Client(spotify.client_id(env.cfg)).req("GET", "/me")
     except spotify.SpotifyError as e:
-        return Result("Spotify", PROBLEM, str(e))
+        return Result("Spotify", PROBLEM, str(e), short="Spotify said no",
+                      fix="Settings > Integrations > Spotify: connect it again.")
     return Result("Spotify", OK, "Connected")
 
 
@@ -276,7 +295,8 @@ def check_obs(env) -> Result:
             obs.request("GetVersion")
     except Exception as e:
         log.info("self-check: OBS: %s", e)
-        return Result("OBS", PROBLEM, "Couldn't reach OBS. Is OBS open, with its WebSocket server on?")
+        return Result("OBS", PROBLEM, "Couldn't reach OBS's WebSocket server.", short="OBS isn't answering",
+                      fix="Open OBS (Tools > WebSocket Server Settings: on), then run again.")
     return Result("OBS", OK, "OBS answers, so \"clip that\" can work")
 
 
@@ -287,7 +307,8 @@ def check_weather(env) -> Result:
         return Result("Weather", SKIP, "No home city set (Settings > PC & games)")
     out = weather.make_get_weather(env.cfg)("", 1)
     if out.get("error"):
-        return Result("Weather", PROBLEM, out["error"])
+        return Result("Weather", PROBLEM, out["error"], short="Can't get the weather",
+                      fix="Check the home city in Settings > PC & games.")
     return Result("Weather", OK, f"Today's weather for {city} can be read")
 
 
@@ -302,7 +323,8 @@ def check_linked_pcs(env) -> Result:
     on = [s["name"] for s in states if s["state"] == "on"]
     off = [f'{s["name"]} ({s["state"]})' for s in states if s["state"] != "on"]
     if off:
-        return Result("Linked PCs", PROBLEM, (f"{_and(on)} on; " if on else "") + "not reachable: " + ", ".join(off))
+        return Result("Linked PCs", PROBLEM, (f"{_and(on)} on; " if on else "") + "not reachable: " + ", ".join(off),
+                      short="A PC isn't answering", fix="Make sure Jarvis is running on the other PC.")
     return Result("Linked PCs", OK, f"{_and(on)} {'is' if len(on) == 1 else 'are'} on and paired")
 
 
@@ -325,7 +347,8 @@ def check_saved_files(env) -> Result:
     counts = f"{n} note{'s' * (n != 1)}, {r} routine{'s' * (r != 1)}, {len(lib.all())} saved scare" \
              f"{'s' * (len(lib.all()) != 1)}"
     if missing:
-        return Result("Saved things", PROBLEM, f"{counts}; these scares lost their picture: {', '.join(missing)}")
+        return Result("Saved things", PROBLEM, f"{counts}; these scares lost their picture: {', '.join(missing)}.",
+                      short="A scare lost its picture", fix="Settings > Linked PCs: delete it and add it again.")
     return Result("Saved things", OK, f"{counts} load fine")
 
 
@@ -338,7 +361,8 @@ def check_start_with_windows(env) -> Result:
     if want == have:
         return Result("Start with Windows", OK, "On, and Windows will start it" if want else "Off, as set")
     return Result("Start with Windows", PROBLEM, "The setting says " + ("on" if want else "off") +
-                  " but Windows has it " + ("on" if have else "off") + ". Click Save in Settings > General.")
+                  " but Windows has it " + ("on" if have else "off") + ".", short="Out of step with Windows",
+                  fix="Settings > General: click Save.")
 
 
 def check_graphics_card(env) -> Result:
@@ -347,7 +371,8 @@ def check_graphics_card(env) -> Result:
     from .voice import gpu_stt
     if not gpu_stt.is_installed():
         return Result("Graphics card speech", PROBLEM, "Switched on but not installed yet; it installs in the "
-                                                       "background after Save (a few minutes)")
+                                                       "background after Save (a few minutes).",
+                      short="Still installing", fix="Wait a few minutes, then run the self-check again.")
     return Result("Graphics card speech", OK, "Installed (needs a DirectX 12 graphics card: AMD, Intel or NVIDIA)")
 
 
@@ -366,7 +391,8 @@ def run(env, checks=None, on_result=None) -> list[Result]:
             res = fn(env)
         except Exception as e:
             log.exception("self-check %s failed", fn.__name__)
-            res = Result(area, PROBLEM, f"The check itself failed ({type(e).__name__}). Details are in the log.")
+            res = Result(area, PROBLEM, f"The check itself failed ({type(e).__name__}). Details are in the log.",
+                         short="The check crashed", fix="Send your results to the owner.")
         log.info("self-check %s: %s in %.1fs", res.area, res.status, time.monotonic() - t)
         out.append(res)
         if on_result:
@@ -391,7 +417,8 @@ def report(results) -> str:
     """Plain text to paste to the owner: version line, one line per check. Keys, emails and the
     Windows user name are blanked out (same cleaning as Send feedback)."""
     lines = ["Jarvis self-check", feedback.system_info(), summary(results), ""]
-    lines += [f"[{MARK.get(r.status, r.status)}] {r.area}: {r.detail}" for r in results]
+    lines += [f"[{MARK.get(r.status, r.status)}] {r.area}: {r.detail}" + (f" Fix: {r.fix}" if r.fix else "")
+              for r in results]
     return feedback.clean("\n".join(lines))
 
 

@@ -22,7 +22,7 @@ from .updater import REPO
 log = logging.getLogger(__name__)
 
 TEMPLATE = "feedback.yml"
-KINDS = {"bug": "Bug", "idea": "Idea", "other": "Other"}
+KINDS = {"bug": "Bug", "idea": "Idea", "other": "Other", "test": "Test result"}
 LOG_LINES = 40
 MAX_URL = 7500              # browsers and GitHub cope with ~8 KB links; stay under that
 

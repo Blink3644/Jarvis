@@ -274,8 +274,9 @@ def result_from(pages_done, n_themes, n_looks, cut_off, popup_problems) -> Resul
     drawn = (f"{pages_done // max(1, n_themes)} Settings pages in {n_themes} themes and "
              f"{n_looks} pop-up looks drawn")
     if problems:
-        return Result("Screens", PROBLEM, drawn + ". " + " ".join(p[:1].upper() + p[1:] + "." for p in problems)
-                      + " Click See pictures.")
+        return Result("Screens", PROBLEM, drawn + ". " + " ".join(p[:1].upper() + p[1:] + "." for p in problems),
+                      short="Some text is cut off" if cut_off else "A picture looks wrong",
+                      fix='Click "See pictures" and tell the owner which ones look wrong.')
     return Result("Screens", OK, drawn + ", nothing cut off. Click See pictures to look them over")
 
 
@@ -310,7 +311,8 @@ def start(root, cfg, on_done, grab=None):
                                       shooter.cut_off, popup_problems))
         except Exception:
             log.exception("self-check: settings pictures failed")
-            return finish(Result("Screens", PROBLEM, "Drawing the Settings pages failed. Details are in the log."))
+            return finish(Result("Screens", PROBLEM, "Drawing the Settings pages failed. Details are in the log.",
+                                 short="The check crashed", fix="Send your results to the owner."))
         root.after(wait, pump)
     root.after(10, pump)
 
