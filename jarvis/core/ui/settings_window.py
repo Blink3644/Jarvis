@@ -16,6 +16,7 @@ without a screen. The widgets are below.
     update_info() -> UpdateInfo|None  (an update the startup check already found)
     install_update(folder) -> None    (app starts update.ps1 on the verified download and quits)
     open_extras() -> None             (the extra features guide; the app closes this window first)
+    self_check_env() -> selfcheck.Env (the running Jarvis's settings, voice and link, for "Run self-check")
 """
 import copy
 import json
@@ -1849,7 +1850,7 @@ class SettingsWindow:
         """The "?" button: the list of tests to run on a real PC (MANUAL_TESTS.md)."""
         from . import manual_tests
         try:
-            return manual_tests.open_window(self.ctk, self.win)
+            return manual_tests.open_window(self.ctk, self.win, env_fn=self.h.get("self_check_env"))
         except Exception:
             log.exception("could not show the test list")
             self._say("Couldn't open the test list. Open MANUAL_TESTS.md in the Jarvis folder instead.")

@@ -31,11 +31,12 @@ class RedactFilter(logging.Filter):
         return True
 
 
-def setup(get_key=None, level=logging.INFO) -> None:
+def setup(get_key=None, level=logging.INFO, file="jarvis.log") -> None:
+    """file: selfcheck.bat logs to its own file, so it never fights a running Jarvis over jarvis.log."""
     root = logging.getLogger()
     if any(getattr(h, "_jarvis", False) for h in root.handlers):
         return
-    h = RotatingFileHandler(paths.sub("logs") / "jarvis.log", maxBytes=1_000_000,
+    h = RotatingFileHandler(paths.sub("logs") / file, maxBytes=1_000_000,
                             backupCount=3, encoding="utf-8")
     h._jarvis = True
     h.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))

@@ -385,6 +385,11 @@ class App:
                         ("Good." if best >= need else "Too low: raise the sensitivity or move closer."))
                 threading.Timer(10.5, report).start()
 
+            def self_check_env(self):
+                from jarvis.core import selfcheck
+                lk = _link()
+                return selfcheck.Env(app.cfg, va=app.va, link=lk if lk.running else None)
+
             def mic_level(self):
                 return getattr(app, "_level", 0.0)
 
