@@ -123,3 +123,14 @@ Time: about an hour
 You need a Google account for the free online notebook. No graphics card needed on your PC.
 1. Settings > Voice: click "Train a custom wake word (advanced)..." and follow the steps. Expected: your word appears in the "Wake word" list.
 2. Pick it and Save. Expected: your word wakes Jarvis and "Hey Jarvis" doesn't. Set it back to "Hey Jarvis" afterwards.
+
+## 7. Wake word: fewer mistakes, no lost commands
+Added: 2026-12-04
+Time: about 15 minutes (step 5 while you play)
+Needs a microphone. No graphics card needed. Best done on a PC where Jarvis has been waking up by mistake.
+1. Settings > Voice: click "Test wake word" and say "Hey Jarvis" in your normal voice. Expected: "Wake word heard".
+2. Say "Hey Jarvis", wait for the beep, count "one" in your head, then say "What time is it?". Expected: Jarvis tells you the time (before, it sometimes lost the question and said nothing).
+3. Say "Hey Jarvis, what time is it?" in one breath, without waiting for the beep. Expected: Jarvis tells you the time.
+4. Say "Hey Travis" and "Hey Charles" a few times. Expected: Jarvis doesn't wake up, or rarely.
+5. Play a game or talk on Discord for about 30 minutes with the wake word on. Expected: Jarvis pops up by mistake less than before. If it still pops up, right after it happens use Send feedback (tray menu), tick "Include the last lines of the log" and say "woke up by mistake".
+6. Extra: move the wake word sensitivity slider all the way left, Save, and repeat step 1. Expected: it still wakes when you say it clearly.

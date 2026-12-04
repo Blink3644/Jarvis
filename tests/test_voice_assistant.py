@@ -13,6 +13,7 @@ from jarvis.core.voice import assistant as A
 SIL = np.zeros(1280, np.int16)
 SPEECH = np.full(1280, 1000, np.int16)
 WAKE = np.full(1280, 7, np.int16)
+HEY = [WAKE] * 2      # a real "Hey Jarvis" stays high for several 80 ms frames (wakegate.patience)
 
 
 class Clock:
@@ -157,7 +158,7 @@ def test_wake_command_reply_followup_then_idle():
     va, mic, sp, brain, ui = make(["Hey Jarvis, what time is it?", "and the date?"],
                                   ["It's noon, sir. Anything else?", "The 17th."])
     try:
-        mic.feed(*[SIL] * 5, WAKE, *[SPEECH] * 10, *[SIL] * 12)
+        mic.feed(*[SIL] * 5, *HEY, *[SPEECH] * 10, *[SIL] * 12)
         assert wait_for(lambda: brain.asked == ["what time is it?"]), \
             (brain.asked, va.state, mic.q.qsize(), mic.clock.t, va.thread.is_alive())
         assert wait_for(lambda: va.state == A.FOLLOWUP)
@@ -176,7 +177,7 @@ def test_wake_command_reply_followup_then_idle():
 def test_noise_in_followup_does_not_start_a_turn():
     va, mic, sp, brain, ui = make(["Jarvis what time is it"], ["Noon."])
     try:
-        mic.feed(WAKE, *[SPEECH] * 10, *[SIL] * 12)
+        mic.feed(*HEY, *[SPEECH] * 10, *[SIL] * 12)
         assert wait_for(lambda: va.state == A.FOLLOWUP)
         blips = []
         for _ in range(12):
@@ -192,14 +193,14 @@ def test_no_wake_word_while_jarvis_speaks():
     va, mic, sp, brain, ui = make([], [])
     try:
         va._on_speaking(True)
-        mic.feed(WAKE, SIL)
+        mic.feed(*HEY, SIL)
         time.sleep(0.2)
         assert va.state == A.IDLE and va.wake.calls == 0
         va._on_speaking(False)
-        mic.feed(WAKE)                                   # inside the 0.5 s guard: ignored
+        mic.feed(*HEY)                                   # inside the 0.5 s guard: ignored
         time.sleep(0.2)
         assert va.state == A.IDLE
-        mic.feed(*[SIL] * 8, WAKE)
+        mic.feed(*[SIL] * 8, *HEY)
         assert wait_for(lambda: va.state == A.LISTEN)
     finally:
         va.stop()
@@ -209,7 +210,7 @@ def test_saying_stop_interrupts():
     gate = threading.Event()
     va, mic, sp, brain, ui = make(["what's the weather", "stop"], ["Long answer. More."], gate=gate)
     try:
-        mic.feed(WAKE, *[SPEECH] * 10, *[SIL] * 12)
+        mic.feed(*HEY, *[SPEECH] * 10, *[SIL] * 12)
         assert wait_for(lambda: va.state == A.BUSY and brain.asked)
         mic.feed(*[SPEECH] * 6, *[SIL] * 8)              # user says "stop"
         assert wait_for(lambda: va.state == A.IDLE)
@@ -240,7 +241,7 @@ def test_long_answer_speaks_first_sentences_rest_on_screen():
     va, mic, sp, brain, ui = make(["Hey Jarvis, explain it"],
                                   ["One. Two. Three. Four. Five."], spoken_sentence_limit=2)
     try:
-        mic.feed(*[SIL] * 5, WAKE, *[SPEECH] * 10, *[SIL] * 12)
+        mic.feed(*[SIL] * 5, *HEY, *[SPEECH] * 10, *[SIL] * 12)
         assert wait_for(lambda: sp.said[-1:] == ["The rest is on screen."])
         assert sp.said == ["One.", "Two.", "The rest is on screen."]
     finally:
@@ -251,7 +252,7 @@ def test_muted_mic_ignores_wake_word():
     va, mic, sp, brain, ui = make(["Hey Jarvis, what time is it?"], ["Noon."])
     try:
         va.muted = True
-        mic.feed(*[SIL] * 5, WAKE, *[SPEECH] * 10, *[SIL] * 12)
+        mic.feed(*[SIL] * 5, *HEY, *[SPEECH] * 10, *[SIL] * 12)
         time.sleep(0.5)
         assert brain.asked == [] and va.state == A.IDLE
     finally:
@@ -260,7 +261,7 @@ def test_muted_mic_ignores_wake_word():
 
 def _followup_after_reply(follow_text):
     va, mic, sp, brain, ui = make(["Jarvis play some music", follow_text], ["Playing.", "Sure."])
-    mic.feed(WAKE, *[SPEECH] * 10, *[SIL] * 12)
+    mic.feed(*HEY, *[SPEECH] * 10, *[SIL] * 12)
     assert wait_for(lambda: va.state == A.FOLLOWUP)
     mic.feed(*[SIL] * 8, *[SPEECH] * 10, *[SIL] * 12)     # clear "speech" (music) in the follow-up
     return va, brain, ui
@@ -287,7 +288,39 @@ def test_short_real_followup_still_works():
 def test_noise_filter_is_followup_only():
     va, mic, sp, brain, ui = make(["Hey Jarvis la la la la"], ["That's a lovely tune, sir."])
     try:
-        mic.feed(WAKE, *[SPEECH] * 10, *[SIL] * 12)
+        mic.feed(*HEY, *[SPEECH] * 10, *[SIL] * 12)
         assert wait_for(lambda: brain.asked == ["la la la la"])   # wake turns are always meant
+    finally:
+        va.stop()
+
+
+def test_one_frame_wake_spike_is_ignored():
+    va, mic, sp, brain, ui = make([], [])
+    try:
+        mic.feed(*[SIL] * 3, WAKE, *[SIL] * 3, WAKE, SIL)   # near-misses ("Hey Charles") spike for one frame
+        assert wait_for(lambda: mic.q.empty())
+        time.sleep(0.1)
+        assert va.state == A.IDLE and "listen" not in ui.states
+    finally:
+        va.stop()
+
+
+def test_beep_and_pause_after_wake_do_not_lose_the_command():
+    class RecSTT(FakeSTT):
+        def __init__(self, texts):
+            super().__init__(texts)
+            self.seconds = []
+
+        def transcribe(self, audio, hints=None):
+            self.seconds.append(len(audio) / 16000)
+            return super().transcribe(audio, hints)
+
+    va, mic, sp, brain, ui = make([], ["It's noon."], followup_seconds=0)
+    va.stt = RecSTT(["Hey Jarvis, what time is it?"])
+    try:
+        # "Hey Jarvis", the listen beep heard by the mic (240 ms), a 1 s pause, then the command
+        mic.feed(*[SIL] * 3, *HEY, *[SPEECH] * 3, *[SIL] * 12, *[SPEECH] * 10, *[SIL] * 12)
+        assert wait_for(lambda: brain.asked == ["what time is it?"])
+        assert len(va.stt.seconds) == 1 and va.stt.seconds[0] > 2.0   # one turn, holding the command
     finally:
         va.stop()

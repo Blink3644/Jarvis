@@ -7,7 +7,7 @@ from jarvis.core.registry import Registry
 from jarvis.core.voice import assistant as A
 from jarvis.core.voice.text import is_closing_remark
 
-from tests.test_voice_assistant import SIL, SPEECH, WAKE, make, wait_for
+from tests.test_voice_assistant import HEY, SIL, SPEECH, make, wait_for
 
 
 @pytest.mark.parametrize("text", [
@@ -52,7 +52,7 @@ def test_end_conversation_tool_is_read_only_and_resets_each_turn():
 def test_thanks_in_followup_signs_off_without_ai_and_stops_listening():
     va, mic, sp, brain, ui = make(["Jarvis what time is it", "Thanks Jarvis"], ["It's noon, sir."])
     try:
-        mic.feed(WAKE, *[SPEECH] * 10, *[SIL] * 12)
+        mic.feed(*HEY, *[SPEECH] * 10, *[SIL] * 12)
         assert wait_for(lambda: va.state == A.FOLLOWUP)
         mic.feed(*[SIL] * 8, *[SPEECH] * 10, *[SIL] * 12)
         assert wait_for(lambda: sp.said[-1:] == ["My pleasure, sir."])
@@ -68,7 +68,7 @@ def test_thanks_after_a_question_goes_to_the_ai():
     va, mic, sp, brain, ui = make(["Jarvis thanks"], ["You're welcome."])
     va.registry.last_reply = "Shall I close Chrome?"
     try:
-        mic.feed(WAKE, *[SPEECH] * 10, *[SIL] * 12)
+        mic.feed(*HEY, *[SPEECH] * 10, *[SIL] * 12)
         assert wait_for(lambda: brain.asked == ["thanks"])
     finally:
         va.stop()
@@ -87,7 +87,7 @@ def test_ai_end_conversation_skips_followup():
 
     brain.ask = ask
     try:
-        mic.feed(WAKE, *[SPEECH] * 10, *[SIL] * 12)
+        mic.feed(*HEY, *[SPEECH] * 10, *[SIL] * 12)
         assert wait_for(lambda: sp.said == ["Glad to help, sir."])
         assert wait_for(lambda: va.state == A.IDLE)
         assert A.FOLLOWUP not in ui.states
