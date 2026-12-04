@@ -1,12 +1,19 @@
 """Pairing with a 6-digit code (pure helpers; the network part is in transport.py).
 
+The flow the user sees ("click Link, type the code in the popup"):
+  1. On PC B, the user clicks Link next to PC A. B makes a code, shows it, and sends A a `pair_request`
+     (just "B wants to link"; it carries no secret and grants nothing).
+  2. A pops up "B wants to link with this PC". The person at A types the code B shows.
+  3. A connects back to B and runs the same SPAKE2 exchange as before, with B as the side that holds
+     the code. Typing the code is how the person at A says yes.
+
 A 6-digit code is far too short to use as a password directly: anyone recording the traffic could try
 all million codes offline. So both sides run SPAKE2 (a password-authenticated key exchange, the same
 `spake2` package magic-wormhole uses): an attacker gets one guess per live attempt and learns nothing by
 watching. Over the shared key each side proves it saw the same two certificate fingerprints (key
 confirmation), so a man in the middle with his own certificate is caught too.
 
-The code dies after one success, 3 attempts, or 2 minutes. Only one pairing at a time.
+The code dies after one success, 3 attempts, or 5 minutes (time to walk to the other room). Only one pairing at a time.
 """
 import hashlib
 import hmac
@@ -14,7 +21,9 @@ import secrets
 import time
 from dataclasses import dataclass, field
 
-CODE_SECONDS = 120
+CODE_SECONDS = 300
+REQUEST_SECONDS = CODE_SECONDS
+NOT_NOW_SECONDS = 60      # after "Not now", that PC can't pop the box up again for this long
 MAX_TRIES = 3
 _SPAKE_ID = b"jarvis-link-pair-v1"
 
@@ -59,7 +68,7 @@ def confirm_mac(key: bytes, role: str, client_fp: str, server_fp: str, client_id
 
 @dataclass
 class HostPairing:
-    """The 'Pair a new PC' screen on the PC that shows the code."""
+    """The PC that shows the code (the one where the user clicked Link)."""
     code: str = field(default_factory=new_code)
     expires: float = field(default_factory=lambda: time.monotonic() + CODE_SECONDS)
     tries_left: int = MAX_TRIES
@@ -67,6 +76,8 @@ class HostPairing:
     state: str = "waiting"        # waiting | paired | failed | cancelled
     peer_name: str = ""
     phrase: str = ""
+    target_id: str = ""           # only this PC may use the code ("" = any, e.g. an older test path)
+    target_name: str = ""
 
     def seconds_left(self) -> int:
         return max(0, int(self.expires - time.monotonic()))
@@ -86,3 +97,16 @@ class HostPairing:
     def attempt_failed(self) -> None:
         if self.tries_left <= 0 and self.state == "waiting":
             self.state = "failed"
+
+
+@dataclass
+class LinkRequest:
+    """'<PC> wants to link with this PC': the popup on the PC that types the code."""
+    device_id: str
+    name: str
+    host: str
+    port: int
+    expires: float = field(default_factory=lambda: time.monotonic() + REQUEST_SECONDS)
+
+    def active(self) -> bool:
+        return time.monotonic() < self.expires

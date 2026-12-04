@@ -197,7 +197,7 @@ def test_wrong_code_and_three_tries(pcs):
         with pytest.raises(LinkError, match="didn't match"):
             b.pair_with(f"127.0.0.1:{a.port}", wrong)
     assert a.pairing_status()["state"] == "failed"
-    with pytest.raises(LinkError, match="isn't showing a pairing code"):
+    with pytest.raises(LinkError, match="isn't showing a code"):
         b.pair_with(f"127.0.0.1:{a.port}", code)                     # right code, but it's dead now
     assert a.store.all() == [] and b.store.all() == []
 
@@ -210,6 +210,78 @@ def test_no_code_shown_and_expired_code(pcs):
     a._pairing.expires = time.monotonic() - 1
     with pytest.raises(LinkError, match="isn't showing"):
         b.pair_with(f"127.0.0.1:{a.port}", code)
+
+
+# ---------- "click Link, type the code in the popup" ----------
+def test_link_request_popup_then_code_links_both(pcs):
+    a, b = pcs                                    # b clicks Link next to a; a's person types the code
+    popups = []
+    a.on_link_request = popups.append
+    code = b.request_link(f"127.0.0.1:{a.port}", "Gaming")
+    assert popups == ["Laptop"] and a.incoming_request()["name"] == "Laptop"
+    assert b.pairing_status()["target_name"] == "Gaming" and b.pairing_status()["code"] == code
+    assert a.store.all() == [] and b.store.all() == []        # asking alone links nothing
+    assert a.accept_request(code[:3] + " " + code[3:]) == "Laptop"
+    assert a.incoming_request() is None and b.pairing_status()["state"] == "paired"
+    assert b.pairing_status()["peer_name"] == "Gaming"
+    assert {p.name for p in a.store.all()} == {"Laptop"} and {p.name for p in b.store.all()} == {"Gaming"}
+    assert a.ping(a.store.all()[0].device_id) is True
+
+
+def test_link_request_wrong_code_keeps_popup_until_tries_run_out(pcs):
+    a, b = pcs
+    code = b.request_link(f"127.0.0.1:{a.port}")
+    wrong = "000000" if code != "000000" else "111111"
+    for _ in range(3):
+        with pytest.raises(LinkError, match="didn't match"):
+            a.accept_request(wrong)
+    assert a.incoming_request() is not None
+    with pytest.raises(LinkError, match="isn't showing a code"):
+        a.accept_request(code)                                   # code dead after 3 tries
+    assert a.incoming_request() is None and a.store.all() == [] and b.store.all() == []
+
+
+def test_only_the_asked_pc_may_use_the_code(tmp_path, pcs):
+    a, b = pcs
+    c = _make(tmp_path, "Intruder")
+    try:
+        code = b.request_link(f"127.0.0.1:{a.port}")
+        with pytest.raises(LinkError, match="isn't showing a code"):
+            c.pair_with(f"127.0.0.1:{b.port}", code)             # right code, wrong PC
+        assert b.store.all() == []
+    finally:
+        c.stop()
+
+
+def test_not_now_busy_and_link_off(tmp_path, pcs):
+    a, b = pcs
+    c = _make(tmp_path, "Third")
+    try:
+        b.request_link(f"127.0.0.1:{a.port}")
+        with pytest.raises(LinkError, match="Another PC is linking"):
+            c.request_link(f"127.0.0.1:{a.port}")                # one popup at a time
+        assert c.pairing_status() is None
+        a.decline_request()
+        assert a.incoming_request() is None
+        with pytest.raises(LinkError, match="said Not now"):
+            b.request_link(f"127.0.0.1:{a.port}")                # quiet for a minute after Not now
+        c.request_link(f"127.0.0.1:{a.port}")                    # others still can
+        assert a.incoming_request()["name"] == "Third"
+        a._incoming.expires = time.monotonic() - 1
+        with pytest.raises(LinkError, match="ran out"):
+            a.accept_request("123456")
+    finally:
+        c.stop()
+    off = Link(store=PeerStore(tmp_path / "off.json"), use_discovery=False)
+    with pytest.raises(LinkError, match="Switch on the link"):
+        off.request_link("127.0.0.1:1")
+
+
+def test_link_request_to_unreachable_pc(pcs):
+    a, b = pcs
+    with pytest.raises(LinkError, match="couldn't reach"):
+        b.request_link("127.0.0.1:1")
+    assert b.pairing_status() is None
 
 
 def test_pin_mismatch_is_refused(pcs):
