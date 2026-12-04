@@ -227,6 +227,44 @@ HARDWARE_SUMMARY = [
 
 
 # ---------------------------------------------------------------- pure logic
+def autowrap(widget) -> None:
+    """Make every wrapping label under widget wrap at the width it really has (never wider than it was
+    asked to). Fixed wrap widths cut text off in themes with wider padding or bigger fonts (self-check)."""
+    import tkinter as tk
+    import customtkinter as ctk
+    todo = [widget]
+    while todo:
+        w = todo.pop()
+        todo.extend(w.winfo_children())
+        if isinstance(w, ctk.CTkLabel) and not getattr(w, "_jarvis_wrap", None) and (w.cget("wraplength") or 0) > 0:
+            _fit_wrap(tk, w)
+
+
+def _fit_wrap(tk, lab) -> None:
+    lab._jarvis_wrap = lab.cget("wraplength")          # the widest it may wrap at (unscaled pixels)
+    master = lab.master
+
+    def fit(_e=None):
+        try:
+            info = lab.pack_info() if lab.winfo_manager() == "pack" else {}
+            if info.get("fill") in ("x", "both"):        # the packer gives it its real width
+                avail = lab.winfo_width()
+            else:                                        # stuck to the left: up to the parent's right edge
+                padx = info.get("padx", 0)
+                right = int(padx[-1] if isinstance(padx, (tuple, list)) else padx or 0)
+                avail = master.winfo_width() - lab.winfo_x() - right
+            if avail < 40:                               # not laid out yet
+                return
+            scale = lab._get_widget_scaling()
+            want = max(60, min(lab._jarvis_wrap, int((avail - 6) / scale)))
+            if abs(want - lab.cget("wraplength")) >= 2:
+                lab.configure(wraplength=want)
+        except tk.TclError:
+            pass
+    tk.Misc.bind(lab, "<Configure>", fit, "+")
+    tk.Misc.bind(master, "<Configure>", fit, "+")
+
+
 def find_settings(index, query: str) -> list[tuple[str, str]]:
     """Search the settings. index = [(page, label text), ...] in page order.
     Returns the entries whose label holds every word of the query, ignoring case.
@@ -539,8 +577,11 @@ class SettingsWindow:
         self.page = None                                # page shown now
         self._meter_job = None
         self._on_voice_tab = False
+        self._pending: list[str] = []                   # pages whose contents aren't built yet
+        self._pending_job = None
         self.result = None
         self._build()
+        self.shell.pack(fill="both", expand=True)
         self.win.protocol("WM_DELETE_WINDOW", self.close)
         self.win.bind("<Unmap>", self._on_unmap, add="+")
         if hidden:
@@ -703,11 +744,15 @@ class SettingsWindow:
         return v
 
     # ---- build
-    def _build(self):
+    def _build(self, only=None):
+        """Build everything into a new self.shell frame, which the caller packs (so nothing is drawn half-built).
+        only=<page>: build just that page's contents now; the rest wait in self._pending (see _ensure_page)."""
         ctk = self.ctk
-        bar = ctk.CTkFrame(self.win, fg_color="transparent")
+        # its own colour (not "transparent"): built before the window itself takes the new colour
+        self.shell = shell = ctk.CTkFrame(self.win, fg_color=style.WINDOW_BG, corner_radius=0)
+        bar = ctk.CTkFrame(shell, fg_color="transparent")
         bar.pack(side="bottom", fill="x", padx=16, pady=(8, 12))
-        side = ctk.CTkFrame(self.win, width=200, fg_color=style.SIDEBAR_BG)
+        side = ctk.CTkFrame(shell, width=200, fg_color=style.SIDEBAR_BG)
         side.pack(side="left", fill="y", padx=(12, 0), pady=(12, 0))
         if settings_themes.sidebar_badge(self, self.look, side) is None:
             ctk.CTkLabel(side, text="\u25cf  JARVIS", anchor="w", text_color=style.ACCENT_TEXT,
@@ -728,9 +773,9 @@ class SettingsWindow:
                                         font=style.font(ctk, style.HINT_SIZE))
         self.search_info.pack(padx=12, pady=(0, 4))
         self.search_var.trace_add("write", lambda *_: self._search())
-        body = ctk.CTkFrame(self.win, fg_color="transparent")
+        body = ctk.CTkFrame(shell, fg_color="transparent")
         body.pack(side="left", fill="both", expand=True, padx=12, pady=(12, 0))
-        builders = {"General": self._general, "Look": self._look, "Voice": self._voice, "AI": self._ai,
+        self._builders = builders = {"General": self._general, "Look": self._look, "Voice": self._voice, "AI": self._ai,
                     "Memory & privacy": self._privacy, "PC & games": self._pc, "Screen & audio": self._screen_audio,
                     "Routines": self._routines, "Integrations": self._integrations, "Linked PCs": self._linked,
                     "About": self._about, "Minecraft": self._minecraft}
@@ -755,12 +800,10 @@ class SettingsWindow:
                     hover_color=style.HOVER_BG, command=lambda n=name: self.show_page(n))
                 self.page_buttons[name].pack(side="left", fill="x", expand=True)
                 self.pages[name] = ctk.CTkFrame(body, fg_color="transparent")
-                self._building = name
-                self._index(name, None)                 # the page name itself is searchable
-                self._header(self.pages[name], name)
-                builders[name](self.pages[name])
-        self._building = None
-        self.show_page(PAGES[0])
+                self._pending.append(name)
+        for name in ([only] if only else list(self._pending)):
+            self._ensure_page(name)
+        self.show_page(only or PAGES[0])
         ctk.CTkButton(bar, **style.ROUND_HELP, command=self.show_manual_tests).pack(side="left")
         ctk.CTkLabel(bar, text="Tests to run", text_color=style.MUTED).pack(side="left", padx=(6, 12))
         ctk.CTkButton(bar, text="Send feedback", width=120, height=32, command=self.show_feedback,
@@ -771,6 +814,38 @@ class SettingsWindow:
                       command=self.save).pack(side="right", padx=(8, 0))
         ctk.CTkButton(bar, text="Cancel", width=96, height=32, command=self.close,
                       **style.SECONDARY).pack(side="right")
+
+    def _ensure_page(self, name):
+        """Build a page's contents if that was put off (after a theme change)."""
+        if name not in self._pending:
+            return
+        self._pending.remove(name)
+        self._building = name
+        try:
+            self._index(name, None)                     # the page name itself is searchable
+            self._header(self.pages[name], name)
+            self._builders[name](self.pages[name])
+            autowrap(self.pages[name])
+        finally:
+            self._building = None
+        if not self._pending:                           # keep search results in sidebar order
+            order = {n: i for i, n in enumerate(PAGES)}
+            pairs = sorted(zip(self.search_index, self._search_widgets), key=lambda p: order.get(p[0][0], 99))
+            self.search_index = [e for e, _ in pairs]
+            self._search_widgets = [w for _, w in pairs]
+
+    def _ensure_all(self):
+        """Build every page still waiting (Save and search need them all)."""
+        for name in list(self._pending):
+            self._ensure_page(name)
+
+    def _build_next_pending(self):
+        """After a theme change: build the waiting pages one at a time while the window is idle."""
+        self._pending_job = None
+        if self._pending:
+            self._ensure_page(self._pending[0])
+        if self._pending:
+            self._pending_job = self.win.after(30, self._build_next_pending)
 
     def _scroll(self, tab):
         f = self.ctk.CTkScrollableFrame(tab, fg_color="transparent")
@@ -1005,6 +1080,7 @@ class SettingsWindow:
             else:
                 self._gemini_card(box)
             self.prov_rows.append(row)
+        autowrap(self.prov_frame)
 
     def _prov_add(self, preset):
         self._prov_sync()
@@ -1900,6 +1976,7 @@ class SettingsWindow:
 
     def show_page(self, name):
         """Show one sidebar page and mark its button."""
+        self._ensure_page(name)
         if self.page and self.page != name:
             self.pages[self.page].pack_forget()
         if self.page != name:
@@ -1922,6 +1999,8 @@ class SettingsWindow:
                 pass
         self._lit = []
         query = self.search_var.get()
+        if query.strip():
+            self._ensure_all()
         hits = find_settings(self.search_index, query)
         pages = {page for page, _ in hits}
         for n, b in self.page_buttons.items():
@@ -1956,6 +2035,7 @@ class SettingsWindow:
             self._meter_job = None
 
     def collect_form(self) -> dict:
+        self._ensure_all()
         labelled = {"personality": PERSONALITY_LABELS, "reply_mode": REPLY_LABELS,
                     "history_mode": HISTORY_LABELS, "startup_greeting": GREETING_LABELS,
                     "theme": THEME_LABELS, "orb_side": ORB_SIDE_LABELS, "settings_theme": SETTINGS_THEME_LABELS, "auto_look": AUTO_LOOK_LABELS,
@@ -2028,25 +2108,30 @@ class SettingsWindow:
         self._say("Saved.")
 
     def restyle(self):
-        """Redraw this window in the theme saved in self.cfg, on the same page, without closing it."""
-        page = self.page
-        if self._meter_job is not None:
-            try:
-                self.win.after_cancel(self._meter_job)
-            except Exception:
-                pass
-        self._on_voice_tab, self._meter_job = False, None
-        for child in self.win.winfo_children():
-            if not isinstance(child, self.ctk.CTkToplevel):     # leave the help/test pop-ups open
-                child.destroy()
+        """Redraw this window in the theme saved in self.cfg, on the same page, without closing it.
+
+        The new look is built in a hidden frame with only the page you're on, then swapped in at once
+        (rebuilding all 12 pages on the visible window took seconds and painted bit by bit). The other
+        pages are built one at a time afterwards, or straight away when clicked, searched or saved."""
+        page = self.page if self.page in PAGES else PAGES[0]
+        for job in (self._meter_job, self._pending_job):
+            if job is not None:
+                try:
+                    self.win.after_cancel(job)
+                except Exception:
+                    pass
+        self._on_voice_tab, self._meter_job, self._pending_job = False, None, None
+        old = self.shell
         self.look = settings_themes.apply(self.cfg.get("settings_theme"))
         style.apply_theme(self.ctk)
-        self.win.configure(fg_color=style.WINDOW_BG)
         self.vars, self.search_index, self._search_widgets, self._lit = {}, [], [], []
-        self._building, self.page = None, None
-        self._build()
-        if page in self.pages and self.page != page:
-            self.show_page(page)
+        self._building, self.page, self._pending = None, None, []
+        self._build(only=page)                          # not packed yet, so nothing shows half-drawn
+        self.win.configure(fg_color=style.WINDOW_BG)
+        old.destroy()
+        self.shell.pack(fill="both", expand=True)
+        if self._pending:
+            self._pending_job = self.win.after(200, self._build_next_pending)
 
     def _on_unmap(self, event=None):
         """Minimized with "Minimize to the tray" on (saved setting): hide the window so it leaves the taskbar.
@@ -2063,6 +2148,12 @@ class SettingsWindow:
 
     def close(self):
         self._on_voice_tab = False
+        if self._pending_job is not None:
+            try:
+                self.win.after_cancel(self._pending_job)
+            except Exception:
+                pass
+            self._pending_job = None
         try:
             self.win.destroy()
         except Exception:

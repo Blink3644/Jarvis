@@ -369,3 +369,69 @@ def test_gemini_placeholder_is_not_saved(tmp_path, monkeypatch):
         assert [e["id"] for e in saved] == ["groq", "gemini"] and "placeholder" not in saved[1]
     finally:
         win.close()
+
+
+def test_theme_change_swaps_in_one_go(monkeypatch):
+    """Manual test 2 step 7: changing this window's theme was slow to watch, because all 12 pages were
+    destroyed and rebuilt on the visible window. Now the new look is built off-screen with only the page
+    you're on, swapped in at once, and the other pages are filled in afterwards."""
+    monkeypatch.setattr(secrets, "get_api_key", lambda: None)
+    try:
+        win = sw.SettingsWindow(None, dict(config.DEFAULTS), {}, hidden=True)
+    except Exception as e:  # no display / Tk problem
+        pytest.skip(f"Tk unavailable: {e}")
+    try:
+        keys_before = set(win.vars)
+        index_before = list(win.search_index)
+        old_shell = win.shell
+        win.show_page("Look")
+        win.cfg["settings_theme"] = "tactical"
+        win.restyle()
+        assert win.page == "Look" and win.look == "tactical"
+        assert not old_shell.winfo_exists()                 # old look gone in the same step
+        assert win._pending                                 # other pages not built yet...
+        assert "Look" not in win._pending and "Voice" in win._pending
+        win.show_page("Voice")                              # ...but a page you click is built straight away
+        assert "Voice" not in win._pending and win.page == "Voice"
+        form = win.collect_form()                           # Save needs every page: builds the rest
+        assert not win._pending and set(win.vars) == keys_before
+        assert sw.build_cfg(dict(config.DEFAULTS), form)[1] == []
+        assert win.search_index == index_before             # search sees every page, in sidebar order
+        win.cfg["settings_theme"] = "standard"
+        win.restyle()
+        win.search_var.set("screenshot")                    # search builds the rest too
+        assert not win._pending and win.page == "Screen & audio"
+    finally:
+        win.close()
+
+
+def test_long_labels_wrap_to_the_room_they_have():
+    """Self-check found text cut off (e.g. the Spotify Client ID caption): fixed wrap widths were wider than
+    the space left in some themes. autowrap() makes labels wrap at the width they really get."""
+    try:
+        import customtkinter as ctk
+        root = ctk.CTk()
+    except Exception as e:  # no display / Tk problem
+        pytest.skip(f"Tk unavailable: {e}")
+    from jarvis.core.ui import screens_check
+    try:
+        root.geometry("420x300")
+        box = ctk.CTkFrame(root)
+        box.pack(fill="both", expand=True, padx=20)
+        row = ctk.CTkFrame(box, fg_color="transparent")
+        row.pack(fill="x", padx=8)
+        ctk.CTkEntry(row, width=200).pack(side="right")
+        cap = ctk.CTkLabel(row, text="Your own Spotify Client ID (optional; leave empty to use the built-in one)",
+                           anchor="w", justify="left", wraplength=380)
+        cap.pack(side="left", fill="x", expand=True)
+        note = ctk.CTkLabel(box, text="Jarvis asks the top service first. When it runs out or fails, it moves "
+                                      "down the list and goes back up when the top one works again.",
+                            anchor="w", justify="left", wraplength=660)
+        note.pack(anchor="w", padx=12)
+        sw.autowrap(box)
+        for _ in range(5):
+            root.update()
+        assert screens_check.find_cut_off("test", box) == []
+        assert cap.cget("wraplength") < 380 and note.cget("wraplength") < 660
+    finally:
+        root.destroy()
