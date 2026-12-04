@@ -150,3 +150,47 @@ def test_make_dpi_aware_uses_per_monitor_mode_like_customtkinter():
     overlay.make_dpi_aware(type("W", (), {"shcore": shcore})())
     assert calls == [2]
     overlay.make_dpi_aware(None)          # not Windows: does nothing, doesn't raise
+
+
+def test_clamp_size():
+    assert overlay.clamp_size(100) == 100
+    assert overlay.clamp_size(112.4) == 110 and overlay.clamp_size(113) == 115
+    assert overlay.clamp_size(10) == 75 and overlay.clamp_size(999) == 150
+    assert overlay.clamp_size("junk") == overlay.clamp_size(None) == overlay.clamp_size(float("nan")) == 100
+
+
+def test_resizing_keeps_the_corner_nearest_the_screen_edge():
+    screen = (0, 0, 1920, 1080)
+    # top-right (where it starts): the right edge and top stay put, so it grows left and down
+    assert overlay.keep_corner((1496, 40), (400, 80), (600, 120), screen) == (1296, 40)
+    # top-left: grows right and down
+    assert overlay.keep_corner((20, 40), (400, 80), (600, 120), screen) == (20, 40)
+    # bottom-right: grows left and up
+    assert overlay.keep_corner((1496, 980), (400, 80), (300, 60), screen) == (1596, 1000)
+    # a second monitor to the left of the main one
+    assert overlay.keep_corner((-400, 40), (300, 80), (450, 120), (-1920, 0, 1920, 1080)) == (-400, 40)
+
+
+def test_size_slider_redraws_bigger_and_keeps_the_right_edge(monkeypatch):
+    ov = overlay.Overlay({"theme": "glass", "overlay_hide_s": 60, "overlay_pos": [1400, 40]}, offscreen=True)
+    if not ov.start(timeout=5):
+        pytest.skip("Tk unavailable")
+    try:
+        monkeypatch.setattr(ov, "_desktop", lambda: (0, 0, 1920, 1080))
+        got = []
+        ov.set_size(100)
+        time.sleep(0.4)
+        ov.call(lambda: got.append((ov.size, list(ov.cfg["overlay_pos"]))))
+        ov.set_size(130)
+        ov.set_size(150)                 # a fast drag: values queued together are drawn once
+        time.sleep(0.4)
+        ov.call(lambda: got.append((ov.size, list(ov.cfg["overlay_pos"]), ov.visible, ov.preview is not None)))
+        time.sleep(0.3)
+        (s1, p1), (s2, p2, shown, previewing) = got
+        assert ov.cfg["overlay_size"] == 150 and shown and previewing
+        assert abs(s2[0] - s1[0] * 1.5) <= 2 and abs(s2[1] - s1[1] * 1.5) <= 3   # even growth, same shape
+        assert abs((p2[0] + s2[0]) - (p1[0] + s1[0])) <= 2 and p2[1] == p1[1]    # right edge and top stay
+    finally:
+        ov.stop()
+        time.sleep(0.2)
+    assert not ov.failed
