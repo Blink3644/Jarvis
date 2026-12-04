@@ -117,3 +117,22 @@ def test_voice_volume_hooks_change_the_shared_cfg(monkeypatch):
     assert app.cfg["voice_volume"] == 37 and h.voice_volume() == 37 and not saved and not played
     h.set_voice_volume(140, True)                 # released: saved, and a sample beep at the new volume
     assert app.cfg["voice_volume"] == 100 and saved == [100] and len(played) == 1
+
+
+def test_saving_settings_keeps_where_the_panel_was_moved(monkeypatch):
+    """The settings window (and the guides) save a copy of the config taken when they opened.
+    If the pop-up was moved after that, Save must not put it back in its old spot."""
+    from jarvis.core import config
+    from jarvis.core.ui import app as app_mod
+    saved = []
+    monkeypatch.setattr(config, "save", lambda cfg: saved.append(dict(cfg)))
+    monkeypatch.setattr(app_mod, "_link", lambda: type("L", (), {"apply": lambda s, c: None})())
+    app = App.__new__(App)
+    app.cfg = {"theme": "hud", "overlay_pos": [900, 40], "overlay_widths": {"hud": 420}}
+    app.overlay, app.va = Rec(), None
+    app._sync_autostart = lambda: None
+    stale = {"theme": "minimal", "overlay_pos": [10, 10], "overlay_widths": {}}   # opened before the move
+    app._hooks().apply(stale)
+    assert app.cfg["theme"] == "minimal"                       # the window's own change still applies
+    assert app.cfg["overlay_pos"] == [900, 40] and app.cfg["overlay_widths"] == {"hud": 420}
+    assert saved and saved[-1]["overlay_pos"] == [900, 40]     # and that's what's on disk for next start
