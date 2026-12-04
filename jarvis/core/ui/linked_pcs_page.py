@@ -1,8 +1,11 @@
 """Settings > Linked PCs (Jarvis Link: presence, intercom, jumpscares).
 
-The only place where the link is turned on, PCs are paired or removed, and per-PC permissions are set.
-Nothing here can be done by voice. Pairing and permission changes save straight away (they aren't
-form settings); the on/off switch, name and port save with the normal Save button.
+The only place where the link is turned on, PCs are linked or removed, and per-PC permissions are set.
+Nothing here can be done by voice. Everything on this page saves straight away: the on/off switch,
+"Save name", linking and the per-PC switches.
+
+Linking: click Link next to a PC found on the network (or type its address). This PC shows a code and
+the other PC pops up "<this PC> wants to link"; the person there types the code (see link_request.py).
 """
 import logging
 import threading
@@ -75,45 +78,63 @@ class LinkedPage:
         p = sw._section(page, "This PC")
         sw._label(p, "Link Jarvis on other PCs in your home (for example a sibling's or the living room PC), so "
                      "you can ask \"is the laptop on?\" or say \"tell the living room dinner's ready\". "
-                     "Only PCs you pair here, with a code, can reach this one. Nothing is shared or synced "
-                     "between PCs: each keeps its own notes, routines and settings.", wrap=640)
-        sw._check(p, "link_enabled", c.get("link_enabled", False),
-                  "Let other Jarvis PCs on my home network find this one")
-        sw._entry(p, "link_name", c.get("link_name", ""),
+                     "Nothing is shared or synced between PCs: each keeps its own notes, routines and settings.",
+                  wrap=640)
+        self.switch = sw._check(p, "link_enabled", c.get("link_enabled", False),
+                                "Link this PC with other Jarvis PCs at home")
+        if self.switch is not None:
+            self.switch.trace_add("write", lambda *_: self._switched())
+        row = ctk.CTkFrame(p, fg_color="transparent")
+        row.pack(fill="x", padx=8, pady=(0, 2))
+        self.status = ctk.CTkLabel(row, text="", anchor="w", justify="left", wraplength=520)
+        self.status.pack(side="left", fill="x", expand=True)
+        ctk.CTkButton(row, text="Change name", width=_text_width("Change name"), **style.SECONDARY,
+                      command=self._toggle_more).pack(side="right")
+        self.more = ctk.CTkFrame(p, fg_color="transparent")          # hidden until "Change name"
+        sw._entry(self.more, "link_name", c.get("link_name", ""),
                   "Name of this PC, as other PCs see it (empty = the Windows computer name)", width=220)
-        sw._entry(p, "link_port", c.get("link_port", DEFAULT_PORT), "Network port (leave at 47390 unless told)",
-                  width=80)
+        sw._entry(self.more, "link_port", c.get("link_port", DEFAULT_PORT),
+                  "Network port (leave at 47390 unless told)", width=80)
+        r = ctk.CTkFrame(self.more, fg_color="transparent")
+        r.pack(fill="x", padx=8, pady=(2, 4))
+        ctk.CTkButton(r, text="Save name", width=100, command=self._save_name).pack(side="right")
+        self.more_open = False
         sw._label(p, "Works only on networks Windows calls Private (your home), never on Public Wi-Fi. The first "
                      "time, Windows Firewall asks whether to allow Python: tick Private networks only, then "
-                     "Allow. Click Save after changing the options above.", color="gray60", wrap=640)
-        self.status = sw._label(p, "")
+                     "Allow.", color="gray60", wrap=640)
 
-        p = sw._section(page, "Pair a new PC")
-        sw._label(p, "On this PC: click the button and a 6-digit code appears. On the other PC: open Linked PCs, "
-                     "pick this PC in its list (or type this PC's address) and type the code there.",
-                  color="gray60", wrap=640)
-        row = ctk.CTkFrame(p, fg_color="transparent")
-        row.pack(fill="x", padx=8, pady=4)
-        ctk.CTkButton(row, text="Pair a new PC (show a code)", width=210, command=self._show_code).pack(side="left")
-        ctk.CTkButton(row, text="Cancel code", width=100, **style.SECONDARY,
-                      command=self._cancel_code).pack(side="left", padx=6)
-        self.code_label = ctk.CTkLabel(p, text="", anchor="w", font=ctk.CTkFont(size=22, weight="bold"))
-        self.code_label.pack(fill="x", padx=8)
-
-        p = sw._section(page, "Pair with a PC that shows a code")
-        row = ctk.CTkFrame(p, fg_color="transparent")
-        row.pack(fill="x", padx=8, pady=4)
-        self.code_entry = ctk.CTkEntry(row, width=120, placeholder_text="6-digit code")
-        self.code_entry.pack(side="left")
-        self.addr_entry = ctk.CTkEntry(row, width=200, placeholder_text="or its address, e.g. 192.168.1.20")
-        self.addr_entry.pack(side="left", padx=6)
-        ctk.CTkButton(row, text="Pair by address", width=120,
-                      command=lambda: self._pair(self.addr_entry.get())).pack(side="left")
-        sw._label(p, "Jarvis PCs found on your network (type the code above, then click Pair):", color="gray60")
+        p = sw._section(page, "PCs at home")
+        self.code_box = ctk.CTkFrame(p, fg_color=style.INNER_BG, border_width=2, border_color=style.ACCENT)
+        top = ctk.CTkFrame(self.code_box, fg_color="transparent")
+        top.pack(fill="x", padx=12, pady=(10, 0))
+        self.code_title = ctk.CTkLabel(top, text="", anchor="w", font=style.font(ctk, bold=True))
+        self.code_title.pack(side="left")
+        self.code_button = ctk.CTkButton(top, text="Cancel", width=80, **style.SECONDARY, command=self._code_button)
+        self.code_button.pack(side="right")
+        self.code_hint = ctk.CTkLabel(self.code_box, text="", text_color=style.MUTED, wraplength=520)
+        self.code_hint.pack(fill="x", padx=12, pady=(6, 0))
+        self.code_label = ctk.CTkLabel(self.code_box, text="", font=style.font(ctk, 40, bold=True))
+        self.code_label.pack(fill="x", padx=12)
+        self.code_wait = ctk.CTkLabel(self.code_box, text="", text_color=style.MUTED,
+                                      font=style.font(ctk, style.HINT_SIZE))
+        self.code_wait.pack(fill="x", padx=12, pady=(0, 10))
         self.found_box = ctk.CTkFrame(p, fg_color="transparent")
         self.found_box.pack(fill="x", padx=8)
+        r = ctk.CTkFrame(p, fg_color="transparent")
+        r.pack(fill="x", padx=8, pady=(6, 2))
+        ctk.CTkLabel(r, text="Can't see a PC? Make sure Jarvis is open on it with the switch above on.",
+                     anchor="w", text_color=style.MUTED).pack(side="left")
+        ctk.CTkButton(r, text="Link by address", width=_text_width("Link by address"), **style.SECONDARY,
+                      command=self._toggle_addr).pack(side="right")
+        self.addr_row = ctk.CTkFrame(p, fg_color="transparent")       # hidden until "Link by address"
+        self.addr_entry = ctk.CTkEntry(self.addr_row, width=220, placeholder_text="e.g. 192.168.1.20")
+        self.addr_entry.pack(side="left")
+        ctk.CTkButton(self.addr_row, text="Link", width=70,
+                      command=lambda: self._link(self.addr_entry.get())).pack(side="left", padx=6)
+        self.addr_open = False
+        self.code_shown = False
 
-        p = sw._section(page, "Paired PCs")
+        p = sw._section(page, "Linked PCs")
         sw._label(p, "The switches below are what that PC may do on THIS PC. Changes save straight away.",
                   color="gray60")
         self.paired_box = ctk.CTkFrame(p, fg_color="transparent")
@@ -135,7 +156,7 @@ class LinkedPage:
         p = sw._section(page, "Send a jumpscare")
         self.scare_section = p
         sw._label(p, "A prank: your picture pops up on the other PC, partly see-through, for a few seconds. "
-                     "Only works if that PC turned on Jumpscares for this PC (under its Paired PCs). Save scares "
+                     "Only works if that PC turned on Jumpscares for this PC (under its Linked PCs). Save scares "
                      "with a name to say \"Jarvis, scare Carsen with Foxy\"; star favourites for \"a random "
                      "favourite\". Drag pictures or sounds from File Explorer onto this box to add one. "
                      "No graphics card needed.", color="gray60", wrap=640)
@@ -145,7 +166,7 @@ class LinkedPage:
         r = ctk.CTkFrame(p, fg_color="transparent")
         r.pack(fill="x", padx=8, pady=4)
         ctk.CTkLabel(r, text="Send to", anchor="w").pack(side="left")
-        self.scare_target = ctk.CTkOptionMenu(r, values=["(no PCs paired)"], width=150)
+        self.scare_target = ctk.CTkOptionMenu(r, values=["(no PCs linked)"], width=150)
         self.scare_target.pack(side="left", padx=6)
         self.saved_pick = ctk.CTkOptionMenu(r, values=["(no saved scares)"], width=150)
         self.saved_pick.pack(side="left", padx=(0, 6))
@@ -415,7 +436,7 @@ class LinkedPage:
         if not hasattr(self, "scare_target"):
             return
         self.scare_to = {label: dev for dev, _name, _state, _perms, label in peers}
-        names = list(self.scare_to) or ["(no PCs paired)"]
+        names = list(self.scare_to) or ["(no PCs linked)"]
         self.scare_target.configure(values=names)
         if self.scare_target.get() not in names:
             self.scare_target.set(names[0])
@@ -507,23 +528,17 @@ class LinkedPage:
             pass
 
     def refresh(self):
-        self.status.configure(text="Status: " + link.status)
-        st = link.pairing_status()
-        if st and st["state"] == "waiting":
-            self.code_label.configure(text=f"Code: {st['code'][:3]} {st['code'][3:]}   "
-                                           f"({st['seconds_left']} s left, {st['tries_left']} tries)")
-        elif st and st["state"] == "paired":
-            self.code_label.configure(text=f"Paired with {st['peer_name']}. Check words: {st['phrase']}")
-        elif st:
-            self.code_label.configure(text={"expired": "The code ran out. Make a new one.",
-                                            "failed": "Too many wrong tries. Make a new code."}.get(st["state"], ""))
+        if link.listening:
+            self.status.configure(text=f"On. Other PCs see it as {link.name}.")
         else:
-            self.code_label.configure(text="")
+            self.status.configure(text=link.status)
+        self._draw_code(link.pairing_status())
         found = [(f["device_id"], f["name"], f["address"], f["port"]) for f in link.found()]
         peers = [(s["device_id"], s["name"], s["state"], tuple(sorted(s["peer"].permissions.items())),
                   s["peer"].label) for s in link.peer_states()]
-        if (found, peers) != self._shown:
-            self._shown = (found, peers)
+        key = (found, peers, link.listening)
+        if key != self._shown:
+            self._shown = key
             self._draw(found, peers)
             self._scare_targets(peers)
 
@@ -533,15 +548,22 @@ class LinkedPage:
             for w in box.winfo_children():
                 w.destroy()
         if not found:
-            ctk.CTkLabel(self.found_box, text="(none found yet)", anchor="w", text_color=style.MUTED).pack(fill="x")
+            text = ("Looking for other Jarvis PCs on your home network..." if link.listening
+                    else "Switch on the link above to see the Jarvis PCs in your home.")
+            ctk.CTkLabel(self.found_box, text=text, anchor="w", text_color=style.MUTED).pack(fill="x", pady=4)
         for dev, name, addr, port in found:
-            row = ctk.CTkFrame(self.found_box, fg_color="transparent")
-            row.pack(fill="x", pady=1)
-            ctk.CTkLabel(row, text=f"{name}  ({addr})", anchor="w", width=300).pack(side="left")
-            ctk.CTkButton(row, text="Pair", width=70,
-                          command=lambda a=f"{addr}:{port}": self._pair(a)).pack(side="left")
+            row = ctk.CTkFrame(self.found_box, fg_color=style.INNER_BG)
+            row.pack(fill="x", pady=3)
+            info = ctk.CTkFrame(row, fg_color="transparent")
+            info.pack(side="left", fill="x", expand=True, padx=12, pady=6)
+            ctk.CTkLabel(info, text=name, anchor="w", font=style.font(ctk, bold=True)).pack(fill="x")
+            ctk.CTkLabel(info, text="Not linked yet", anchor="w", text_color=style.MUTED,
+                         font=style.font(ctk, style.HINT_SIZE)).pack(fill="x")
+            ctk.CTkButton(row, text="Link", width=70,
+                          command=lambda a=f"{addr}:{port}", n=name: self._link(a, n)).pack(side="right", padx=10)
         if not peers:
-            ctk.CTkLabel(self.paired_box, text="(no PCs paired)", anchor="w", text_color=style.MUTED).pack(fill="x")
+            ctk.CTkLabel(self.paired_box, text="None yet. PCs you link show up here, with what each one may do "
+                                               "on this PC.", anchor="w", text_color=style.MUTED).pack(fill="x")
         for dev, name, state, perms, label in peers:
             box = ctk.CTkFrame(self.paired_box, fg_color=style.INNER_BG)
             box.pack(fill="x", pady=3)
@@ -572,43 +594,134 @@ class LinkedPage:
                     self._scare_limits_rows(box, dev)
 
     # ---- actions
-    def _show_code(self):
+    # ---- this PC: switch and name (save straight away)
+    def _save_link(self, **changes):
+        from jarvis.core import config
+        cfg = dict(self.sw.cfg)
+        cfg.update(changes)
         try:
-            link.begin_pairing()
-        except LinkError as e:
-            return self.sw._say(str(e))
-        self.refresh()
+            config.save(cfg)
+        except OSError:
+            log.exception("could not save the link settings")
+            return self.sw._say("Couldn't save. Details are in the log.")
+        self.sw.cfg = cfg
+        self.sw.h.call("apply", cfg)
 
-    def _cancel_code(self):
-        link.cancel_pairing()
-        self.refresh()
+    def _switched(self):
+        on = bool(self.switch.get())
+        if on == bool(self.sw.cfg.get("link_enabled")):
+            return
+        self._save_link(link_enabled=on)
+        self.sw._say("Link on. Looking for PCs at home..." if on else "Link off.")
+        link.recheck()
 
-    def _pair(self, address):
+    def _toggle_more(self):
+        self.more_open = not self.more_open
+        if self.more_open:
+            self.more.pack(fill="x", after=self.status.master)
+        else:
+            self.more.pack_forget()
+
+    def _save_name(self):
+        from ..safe_text import safe_line
+        v = self.sw.vars
+        name = safe_line(v["link_name"].get(), 40)
+        try:
+            port = int(str(v["link_port"].get()).strip())
+        except ValueError:
+            port = -1
+        if not 1024 <= port <= 65535:
+            return self.sw._say("The network port must be a number from 1024 to 65535.")
+        self._save_link(link_name=name, link_port=port)
+        self.sw._say("Saved.")
+        self._toggle_more()
+
+    # ---- linking: this PC shows a code, the other PC types it in its popup
+    def _toggle_addr(self):
+        self.addr_open = not self.addr_open
+        if self.addr_open:
+            self.addr_row.pack(fill="x", padx=8, pady=(2, 6))
+        else:
+            self.addr_row.pack_forget()
+
+    def _link(self, address, name=""):
         if self.busy:
             return
-        code, address = self.code_entry.get(), (address or "").strip()
+        address = (address or "").strip()
         if not address:
-            return self.sw._say("Type the other PC's address, or click Pair next to a PC in the list.")
+            return self.sw._say("Type the other PC's address, or click Link next to a PC in the list.")
         self.busy = True
-        self.sw._say("Pairing...")
+        self.sw._say(f"Asking {name or address} to link...")
 
         def work():
             try:
-                name, phrase = link.pair_with(address, code)
-                msg = f"Paired with {name}. Check that the other PC shows the same words: {phrase}"
+                link.request_link(address, name)
+                msg = ""
             except LinkError as e:
                 msg = str(e)
             except Exception:
-                log.exception("pairing failed")
-                msg = "Pairing went wrong. Details are in the log."
+                log.exception("link request failed")
+                msg = "Linking went wrong. Details are in the log."
 
             def done():
                 self.busy = False
-                self.code_entry.delete(0, "end")
-                self.sw._say(msg)
+                if msg:
+                    self.sw._say(msg)
+                else:
+                    self.addr_entry.delete(0, "end")
                 self.refresh()
             self.sw._later(done)
-        threading.Thread(target=work, name="link-pair", daemon=True).start()
+        threading.Thread(target=work, name="link-request", daemon=True).start()
+
+    def _code_button(self):
+        """Cancel while waiting; OK once it's over (linked, ran out or too many wrong tries)."""
+        link.cancel_pairing()
+        self.refresh()
+
+    def _big_code(self, show):
+        """The big code and its 'waiting' line only take space while there is a code to type."""
+        if show == getattr(self, "_big_shown", True):
+            return
+        self._big_shown = show
+        if show:
+            self.code_hint.pack_configure(pady=(6, 0))
+            self.code_label.pack(fill="x", padx=12)
+            self.code_wait.pack(fill="x", padx=12, pady=(0, 10))
+        else:
+            self.code_label.pack_forget()
+            self.code_wait.pack_forget()
+            self.code_hint.pack_configure(pady=(6, 12))
+
+    def _draw_code(self, st):
+        """The code box at the top of 'PCs at home' (only while this PC is linking)."""
+        if not st:
+            if self.code_shown:
+                self.code_box.pack_forget()
+                self.code_shown = False
+            return
+        who = st.get("target_name") or "the other PC"
+        state = st["state"]
+        if state == "waiting":
+            self.code_title.configure(text=f"Linking with {who}")
+            self.code_hint.configure(text=f"A box just popped up on {who}. Type this code there:")
+            self._big_code(True)
+            self.code_label.configure(text=f"{st['code'][:3]} {st['code'][3:]}")
+            m, sec = divmod(st["seconds_left"], 60)
+            self.code_wait.configure(text=f"Waiting for {who} (the code works for {m}:{sec:02d} more)")
+            self.code_button.configure(text="Cancel")
+        else:
+            self.code_title.configure(text=f"Linked with {st['peer_name']}" if state == "paired"
+                                      else f"Not linked with {who}")
+            self.code_hint.configure(text={
+                "paired": "Done. Choose what it may do on this PC under Linked PCs below.",
+                "expired": "The code ran out. Click Link again to get a new one.",
+                "failed": "Too many wrong tries. Click Link again to get a new code.",
+            }.get(state, ""))
+            self._big_code(False)
+            self.code_button.configure(text="OK")
+        if not self.code_shown:
+            self.code_box.pack(fill="x", padx=8, pady=(2, 6), before=self.found_box)
+            self.code_shown = True
 
     def _scare_limits_rows(self, box, dev):
         """Under an enabled Jumpscares switch: this PC's own limits for that PC's scares."""
@@ -653,7 +766,7 @@ class LinkedPage:
 
     def _remove(self, device_id, name):
         if not self.sw._ask_yes("Remove linked PC", f"Remove {name}? It won't be able to reach this PC until "
-                                                    f"you pair again."):
+                                                    f"you link them again."):
             return
         link.remove(device_id)
         self.sw._say(f"Removed {name}.")

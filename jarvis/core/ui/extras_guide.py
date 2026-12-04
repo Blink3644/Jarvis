@@ -144,7 +144,7 @@ FEATURES = [
             "any", "Hardware: two PCs on the same home network. No graphics card needed.",
             "Control Jarvis on another PC in your home.", settings_page="Linked PCs",
             on_check=lambda c: c.get("link_enabled"),
-            note="Pairing happens in Settings > Linked PCs. I'll open it for you after you click Save."),
+            note="Linking happens in Settings > Linked PCs. I'll open it for you after you click Save."),
     Feature("live_voice", "Advanced", "Live voice (experimental)", "talk back and forth like a phone call",
             "Your voice goes straight to Google Gemini and it answers in real time. Needs a Google Gemini "
             "key, works best with headphones, and uses more of your free requests. If it fails I go back to "

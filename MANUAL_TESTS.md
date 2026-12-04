@@ -75,13 +75,13 @@ To start the guide: write your Gemini key down somewhere safe, remove it in Sett
 11. Extra: remove the key again, restart, and click "Set up later". Expected: Settings opens. Put your key back.
 
 ## 4. Two PCs: linking, intercom and jumpscares
-Added: 2026-12-03 (was tests 1, 24 and 25)
+Added: 2026-12-03 (was tests 1, 24 and 25). Linking steps updated 2026-12-04 (simpler linking).
 Time: about 20 minutes
 You need two Windows PCs with Jarvis on the same home network. PC A gets pranked; PC B sends. On PC B, have a picture and a short sound (MP3 or WAV) ready. No graphics card needed.
 If Windows Firewall asks about Python, tick "Private networks" only and click Allow.
 Run the self-check on both PCs at the end: "Linked PCs" should be green.
-1. On both PCs: Settings > Linked PCs, switch on "Let other Jarvis PCs... find this one", and Save. Expected: it says the link is on.
-2. On PC A, click "Pair a new PC". On PC B, type the code next to PC A and click Pair. Expected: both PCs show the same 4 words.
+1. On both PCs: Settings > Linked PCs, switch on "Link this PC with other Jarvis PCs at home" (no Save needed). Expected: it says "On. Other PCs see it as ...", and within a few seconds each PC lists the other under "PCs at home".
+2. On PC B, click Link next to PC A. Expected: PC B shows a 6-digit code, and a box pops up on PC A saying "(PC B) wants to link with this PC". On PC A, type the code. Expected: it links by itself after the 6th digit; PC A says "Linked with (PC B)", PC B says "Linked with (PC A)", and both list the other under "Linked PCs".
 3. On PC B, type a name for PC A in "Call it" (like "Carsen"). Say "Hey Jarvis, tell Carsen dinner's ready." Expected: PC A says the message.
 4. On PC B, drag the picture onto "Send a jumpscare", add the sound, name it "Foxy" and click "Save scare". Expected: Foxy is in the list.
 5. On PC A, switch on "Jumpscares" for PC B. On PC B, say "Hey Jarvis, jumpscare Carsen with Foxy." Expected: Foxy pops up on PC A with the sound.
@@ -97,6 +97,9 @@ Run the self-check on both PCs at the end: "Linked PCs" should be green.
 15. Extra: star a scare and say "Hey Jarvis, scare Carsen with a random favourite." Expected: the starred one pops up.
 16. Extra: say "Hey Jarvis, which scares do I have?" Expected: it lists them.
 17. Extra: restart Jarvis on PC B. Expected: the saved scares are still there. Delete one. Expected: it's gone.
+18. Extra: after step 8, click Remove on PC B too, then click Link next to PC A again. On PC A, type a wrong code. Expected: "That code didn't match" and the box stays open. Click "Not now", then click Link on PC B again straight away. Expected: PC B says PC A said Not now. Wait a minute and link them properly.
+19. Extra: on PC A, open a game in borderless or windowed mode, then click Link on PC B. Expected: the box shows on top of the game, and typing the code works without leaving the game.
+20. Extra: on PC A, click "Change name", type a new name and click "Save name". Expected: within a minute, PC B lists PC A by the new name (only while they're not linked yet; once linked, PC B keeps the name it saved).
 
 ## 5. Other AI services and Live voice mode
 Added: 2026-12-03 (was tests 4 and 11)
