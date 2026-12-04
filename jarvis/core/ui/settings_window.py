@@ -1250,7 +1250,7 @@ class SettingsWindow:
             self.volume_label = ctk.CTkLabel(box, text=f"{int(v.get())} %", width=52, anchor="e")
             self.volume_label.pack(side="left", padx=(6, 0))
             return box
-        self._field(s, "Jarvis's voice volume (not your PC volume)", make, hover=HOVER["voice_volume"])
+        self._field(s, "Jarvis's voice volume", make, hover=HOVER["voice_volume"])
 
     def _volume_moved(self, value):
         p = volume.clamp(value)
