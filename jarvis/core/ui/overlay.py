@@ -26,6 +26,7 @@ STATUS_TO_ORB = {"idle": "idle", "listen": "listening", "ptt": "listening", "fol
                  "followup_heard": "thinking", "busy": "thinking", "mic_lost": "idle"}
 MOVE_HINT = ("Drag me where you want me, or drag my left or right edge to make me wider or narrower. "
              "Double-click or right-click me when you're done.")
+SIZES = (75, 150)                     # Settings > Look > Size: smallest and biggest, in %
 EDGE = 12                             # px from the left/right side that grab the edge to resize (move mode)
 STATUS_LABEL = {"listen": "Go ahead, I'm listening.", "ptt": "Go ahead, I'm listening.",
                 "followup": "Still listening...", "busy": "Working on it...", "mic_lost": "Microphone missing"}
@@ -59,6 +60,30 @@ def clamp_pos(x, y, size, bounds, keep=60):
     x = min(max(x, left - w + keep), right - keep)
     y = min(max(y, top), bottom - min(h, keep))
     return int(x), int(y)
+
+
+def clamp_size(v):
+    """The pop-up size setting as a whole percent from 75 to 150, in steps of 5 (100 if unreadable)."""
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return 100
+    if v != v:                                       # NaN
+        return 100
+    return int(max(SIZES[0], min(SIZES[1], 5 * round(v / 5))))
+
+
+def keep_corner(pos, old, new, bounds):
+    """Where the panel goes when its size changes: the corner nearest the screen's edge stays put.
+    A panel on the right half grows to the left, one on the bottom half grows upward, so it never
+    slides off screen. pos: [x, y] top-left; old, new: (w, h); bounds: (left, top, right, bottom)."""
+    x, y = pos
+    left, top, right, bottom = bounds
+    if x + old[0] / 2 > (left + right) / 2:
+        x += old[0] - new[0]
+    if y + old[1] / 2 > (top + bottom) / 2:
+        y += old[1] - new[1]
+    return int(round(x)), int(round(y))
 
 
 def make_dpi_aware(windll="auto"):
@@ -123,6 +148,7 @@ class Overlay:
         self._saved_text = ("", "", False, "idle")
         self.layered = layered.available()  # Windows: per-pixel see-through window (smooth edges)
         self.k = 1.0                        # display scale (125 %, 150 % ... in Windows display settings)
+        self._size_due = None               # a Size slider value waiting to be drawn (see _apply_size)
         self._photo = None
         self._img_item = None
         self.hider = AutoHide(cfg.get("overlay_hide_s", 8), clock)
@@ -186,6 +212,10 @@ class Overlay:
 
     def set_theme(self, name):
         self._put("theme", name)
+
+    def set_size(self, percent):
+        """Settings > Look > Size moved: grow or shrink the whole panel evenly and show it."""
+        self._put("size", clamp_size(percent))
 
     def preview_look(self, name, side=None):
         """Show a look for a few seconds with sample text (Settings' Preview button). Saves nothing.
@@ -272,6 +302,8 @@ class Overlay:
             pass
         except Exception:
             log.exception("overlay job failed")
+        if self._size_due is not None:
+            self._apply_size()
         if self.preview and self.clock() >= self.preview[1]:
             self._end_preview()
         if self.visible and self.hider.expired():
@@ -330,15 +362,43 @@ class Overlay:
             self._place()
         elif kind == "preview":
             self._start_preview(job[1], job[2] if len(job) > 2 else None)
+        elif kind == "size":
+            self._size_due = job[1]       # drawn once per poll, so a fast slider drag doesn't pile up redraws
 
     def _start_preview(self, key, side=None):
+        if not self.preview:              # a preview already on show keeps the real text it will put back
+            self._saved_text = (self.user_line, self.reply, self.speaking, self.orb)
         self.preview = (key if key in looks.LOOKS else "hud", self.clock() + PREVIEW_S, side)
-        self._saved_text = (self.user_line, self.reply, self.speaking, self.orb)
         self.user_line, self.reply = "what do you look like?", PREVIEW_TEXT
         self.speaking, self.orb = True, "speaking"
         self._apply_theme()
         self._show()
         self.hider.hold = True
+
+    def _scale(self):
+        """Pixels per panel unit: the Windows display scale times the Size setting."""
+        return self.k * clamp_size(self.cfg.get("overlay_size", 100)) / 100
+
+    def _apply_size(self):
+        """Redraw at the new size (drawn afresh, never a stretched picture, so it stays smooth), keep the
+        corner nearest the screen edge in place, and show the panel so the user sees the size."""
+        percent, self._size_due = self._size_due, None
+        before = self._scale()
+        self.cfg["overlay_size"] = percent
+        key = self.preview[0] if self.preview else self._look_key()
+        side = self.preview[2] if self.preview and len(self.preview) > 2 else None
+        self._start_preview(key, side)            # sample text, so every size is judged on the same reply
+        pos = self.cfg.get("overlay_pos")
+        if isinstance(pos, (list, tuple)) and len(pos) == 2:
+            try:
+                # the panel scales evenly (same line breaks), so its old size is the new one scaled back
+                w, h = self.size
+                old = (w * before / self._scale(), h * before / self._scale())
+                x, y = keep_corner((int(pos[0]), int(pos[1])), old, self.size, self._desktop())
+                self.cfg["overlay_pos"] = list(clamp_pos(x, y, self.size, self._desktop()))
+                self._place()
+            except (TypeError, ValueError):
+                pass
 
     def _end_preview(self):
         self.preview = None
@@ -389,7 +449,7 @@ class Overlay:
         if self.look is None:
             self.look = self._make_look()
         self._last_ctx = self._ctx()
-        self.look.render(self._last_ctx, self.k)
+        self.look.render(self._last_ctx, self._scale())
         self.size = self.look.size
         self.canvas.configure(width=self.size[0], height=self.size[1])
         self._present(self.clock())
@@ -555,7 +615,7 @@ class Overlay:
         """Change the width while an edge is dragged. The opposite edge stays where it is."""
         edge, x0, w0, left0 = self._resize
         dx = x_root - x0
-        want = (w0 + dx if edge == "r" else w0 - dx) / self.k
+        want = (w0 + dx if edge == "r" else w0 - dx) / self._scale()
         look = self._make_look(want)                      # the look clamps the width to what it allows
         if abs(look.width - self.look.width) < 1 and not final:
             return

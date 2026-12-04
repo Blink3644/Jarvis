@@ -43,9 +43,8 @@ def rgba(c, a=255):
     return rgb(c) + (int(a),)
 
 
-@functools.lru_cache(maxsize=64)
-def font(kind, px):
-    px = max(6, int(round(px)))
+@functools.lru_cache(maxsize=128)
+def _font(kind, px):
     for name in FONT_FILES[kind]:
         try:
             return ImageFont.truetype(name, px)
@@ -54,8 +53,29 @@ def font(kind, px):
     return ImageFont.load_default(px)
 
 
+def font(kind, px):
+    """The font at px pixels. Fractional sizes are kept, so text grows exactly as much as the rest of the
+    panel at any size (Settings > Look > Size, Windows display scaling)."""
+    return _font(kind, max(6.0, round(float(px), 2)))
+
+
+REF_PX = 100                          # wrap() measures text at this size, whatever size it is drawn at
+
+
+@functools.lru_cache(maxsize=128)
+def _ref(f):
+    return f.font_variant(size=REF_PX)
+
+
 def wrap(text, f, maxw):
-    """Split text into lines that fit maxw pixels (long words are cut)."""
+    """Split text into lines that fit maxw pixels (long words are cut).
+    Measured at one fixed size and scaled, so lines break in the same places at every panel size:
+    a bigger panel is the same panel, larger, never re-flowed text."""
+    try:
+        maxw = maxw * REF_PX / f.size
+        f = _ref(f)
+    except (AttributeError, OSError, ZeroDivisionError):    # Pillow's built-in bitmap font: measure as is
+        pass
     lines = []
     for para in str(text).split("\n"):
         cur = ""
