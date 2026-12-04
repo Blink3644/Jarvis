@@ -88,6 +88,9 @@ def test_key(cfg, key):
                            kind, "Something went wrong; details are in the log.")
 
 
+PANEL_KEYS = ("overlay_pos", "overlay_widths")     # set only by dragging the pop-up in move mode
+
+
 def _link():
     from jarvis.core.link import link
     return link
@@ -434,8 +437,15 @@ class App:
 
             def apply(self, cfg):
                 old_wake = app.cfg.get("wake_model")
+                # These windows save a copy of the config taken when they opened. The pop-up's spot
+                # and widths are only set by dragging it, so keep the live ones, not that old copy.
+                panel = {k: app.cfg[k] for k in PANEL_KEYS if k in app.cfg}
+                stale = any(cfg.get(k) != v for k, v in panel.items())
                 app.cfg.clear()
                 app.cfg.update(cfg)          # brain, voice and tools share this dict
+                app.cfg.update(panel)
+                if stale:
+                    config.save(app.cfg)     # the window already wrote its old copy to disk
                 app.overlay.set_theme(cfg.get("theme", "hud"))
                 app._sync_autostart()
                 threading.Thread(target=_link().apply, args=(cfg,), name="link-apply", daemon=True).start()

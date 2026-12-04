@@ -61,6 +61,25 @@ def clamp_pos(x, y, size, bounds, keep=60):
     return int(x), int(y)
 
 
+def make_dpi_aware(windll="auto"):
+    """Use real screen pixels from the start (Windows display scaling 125 %, 150 % ...).
+    customtkinter switches this on anyway when the settings window first opens, so before this
+    the panel's saved spot was sometimes in scaled pixels and sometimes in real ones, and it moved
+    on the next start. Same mode customtkinter uses (2 = per monitor), so its own call changes nothing."""
+    if windll == "auto":
+        try:
+            import ctypes
+            windll = ctypes.windll
+        except (ImportError, AttributeError):        # not Windows
+            return
+    if windll is None:
+        return
+    try:
+        windll.shcore.SetProcessDpiAwareness(2)
+    except Exception:
+        log.debug("could not set DPI awareness (already set, or Windows 7)", exc_info=True)
+
+
 def _clickthrough(hwnd, on):
     try:
         import ctypes
@@ -177,6 +196,7 @@ class Overlay:
     def _run(self):
         try:
             import tkinter as tk
+            make_dpi_aware()                      # before the first window: see make_dpi_aware
             self.root = tk.Tk()
             self.root.withdraw()
             self.root.overrideredirect(True)

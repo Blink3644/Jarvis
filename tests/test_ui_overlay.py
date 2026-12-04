@@ -125,3 +125,28 @@ def test_panel_does_not_snap_back_mid_drag():
     ov._drag = (5, 5)
     ov._place()
     assert calls == ["400x80"]                 # size only, position left to the drag
+
+
+def test_dpi_aware_before_the_first_window(monkeypatch):
+    """Panel positions are saved in screen pixels. The process must be DPI aware from the start:
+    customtkinter switches it on when the settings window first opens, so without this a spot saved
+    after opening settings (real pixels) lands somewhere else on the next start (scaled pixels)."""
+    tkinter = pytest.importorskip("tkinter")
+    order = []
+    monkeypatch.setattr(overlay, "make_dpi_aware", lambda: order.append("dpi"))
+
+    def no_tk(*a, **k):
+        order.append("tk")
+        raise RuntimeError("no display in this test")
+    monkeypatch.setattr(tkinter, "Tk", no_tk)
+    ov = overlay.Overlay({"theme": "hud"})
+    ov._run()
+    assert order[:2] == ["dpi", "tk"] and ov.failed
+
+
+def test_make_dpi_aware_uses_per_monitor_mode_like_customtkinter():
+    calls = []
+    shcore = type("S", (), {"SetProcessDpiAwareness": lambda self, v: calls.append(v)})()
+    overlay.make_dpi_aware(type("W", (), {"shcore": shcore})())
+    assert calls == [2]
+    overlay.make_dpi_aware(None)          # not Windows: does nothing, doesn't raise

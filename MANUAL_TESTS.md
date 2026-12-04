@@ -18,8 +18,8 @@ How to do a test:
 In this app: open Settings and click the "?" at the bottom left to see this list.
 
 ## 1. Settings window tour
-Added: 2026-12-03 (was tests 12, 14, 15, 17 and 22). Updated: 2026-12-04 (faster theme change, long text wraps; Jarvis's voice volume)
-Time: about 13 minutes
+Added: 2026-12-03 (was tests 12, 14, 15, 17 and 22). Updated: 2026-12-04 (faster theme change, long text wraps; Jarvis's voice volume; pop-up stays put after a restart)
+Time: about 15 minutes
 No graphics card needed.
 The self-check already opened every page in every theme and looked for text that's cut off. This test covers what it can't: how things look up close, and clicking.
 1. Open each settings picture from "See pictures" and zoom in. Expected: every page is readable, nothing overlaps or is cut off, and edges are smooth (no jagged pixels).
@@ -31,13 +31,15 @@ The self-check already opened every page in every theme and looked for text that
 7. Say "Hey Jarvis, your voice to 80 percent." Then say "Hey Jarvis, volume 30." Expected: the first changes only Jarvis's voice (slider at 80 %), the second only the PC volume. Then quit Jarvis from the tray and start it again. Expected: the slider is still at 80 %.
 8. General: switch on "Minimize to the tray", click Save, then click the window's minimize button (_). Expected: the window disappears from the taskbar.
 9. Right-click the tray icon > Open settings. Expected: the window comes back. Switch "Minimize to the tray" off again and Save.
-10. Look > "Look of this settings window": pick Tactical and click Save. Expected: within about a second the whole window switches to the new look in one go (you don't watch it redraw bit by bit), and it stays on the Look page. Then click through a few other pages. Expected: each one shows straight away in the new look.
-11. Click a "?" next to a setting. Expected: the box uses the Tactical colours too.
-12. Put the theme back to "Jarvis (standard)" and Save. Expected: the normal look is back.
-13. Extra: change the theme while on the Voice page and talking. Expected: after Save, the mic level bar still moves.
-14. Extra: AI page: add OpenAI, type in the Gemini key box, click "Move up" on OpenAI. Expected: what you typed is still there. Click Cancel.
-15. Extra: About > Check for updates, and if an update shows, click Update. Expected: a Yes / No box asks first. Click No.
-16. Extra: switch Windows between Light and Dark mode and open Settings. Expected: readable in both.
+10. Leave Settings open. Right-click the tray icon > Move on-screen panel, drag the pop-up somewhere new, and double-click it. Then click Save in Settings. Expected: the pop-up stays where you put it (it doesn't jump back).
+11. Quit Jarvis from the tray and start it again. Say "Hey Jarvis, what time is it?" Expected: the pop-up shows in the same spot. Do this twice. (Just once after updating, if Windows display scale is above 100 %, it may start in a different spot: move it back, then do this step.)
+12. Look > "Look of this settings window": pick Tactical and click Save. Expected: within about a second the whole window switches to the new look in one go (you don't watch it redraw bit by bit), and it stays on the Look page. Then click through a few other pages. Expected: each one shows straight away in the new look.
+13. Click a "?" next to a setting. Expected: the box uses the Tactical colours too.
+14. Put the theme back to "Jarvis (standard)" and Save. Expected: the normal look is back.
+15. Extra: change the theme while on the Voice page and talking. Expected: after Save, the mic level bar still moves.
+16. Extra: AI page: add OpenAI, type in the Gemini key box, click "Move up" on OpenAI. Expected: what you typed is still there. Click Cancel.
+17. Extra: About > Check for updates, and if an update shows, click Update. Expected: a Yes / No box asks first. Click No.
+18. Extra: switch Windows between Light and Dark mode and open Settings. Expected: readable in both.
 
 ## 2. Calendar, ClickUp and reminders
 Added: 2026-12-03 (was tests 2, 3 and 5)
