@@ -393,6 +393,21 @@ class App:
             def mic_level(self):
                 return getattr(app, "_level", 0.0)
 
+            def voice_volume(self):
+                from jarvis.core.voice import volume
+                return volume.clamp(app.cfg.get("voice_volume"))
+
+            def set_voice_volume(self, percent, done):
+                """Settings slider: the speaker reads app.cfg per 50 ms block, so it's heard at once.
+                On release: save it and play the listening beep at the new volume as a sample."""
+                from jarvis.core.voice import volume
+                app.cfg["voice_volume"] = volume.clamp(percent)
+                if done:
+                    config.save(app.cfg)
+                    if app.va:
+                        from jarvis.core.voice.speaker import SOUNDS
+                        app.va.speaker.play_now(SOUNDS["listen"])
+
             def use_mic(self, name):                 # setup guide: listen on this mic now (saved at Finish)
                 app.cfg["mic_device"] = name
                 if app.va:
