@@ -72,6 +72,29 @@ def test_endpointer_max_length():
     assert run(ep, [True] * 60) == DONE
 
 
+def test_endpointer_ignores_the_start_window():
+    # wake turns: the listen beep and the end of "Jarvis" (here 240 ms of "speech" right after the wake)
+    # must not start the command, or the pause before the real command ends the turn
+    ep = Endpointer(EndpointSettings(frame_ms=20, min_speech_ms=200, end_silence_ms=800, ignore_ms=480))
+    assert run(ep, [True] * 12 + [False] * 12) == WAITING
+    assert run(ep, [False] * 40) == WAITING            # a 1.2 s pause: still waiting for the command
+    assert run(ep, [True] * 30) == SPEAKING
+    assert run(ep, [False] * 40) == DONE
+    plain = Endpointer(EndpointSettings(frame_ms=20, min_speech_ms=200, end_silence_ms=800))
+    assert run(plain, [True] * 12 + [False] * 52) == DONE   # what happened before: the turn ended in the pause
+
+
+def test_endpointer_start_window_keeps_one_breath_commands():
+    s = EndpointSettings(frame_ms=20, start_timeout_ms=5000, min_speech_ms=200, end_silence_ms=800, ignore_ms=480)
+    ep = Endpointer(s)                                   # "...what time is it" still going when the window ends
+    assert run(ep, [True] * 30) == SPEAKING
+    short = Endpointer(s)                                # a short command that ended inside the window
+    assert run(short, [True] * 20 + [False] * 200) == WAITING
+    assert run(short, [False] * 50) == DONE              # handed over at the start timeout, not dropped
+    beep_only = Endpointer(EndpointSettings(frame_ms=20, start_timeout_ms=5000, min_speech_ms=200, ignore_ms=480))
+    assert run(beep_only, [True] * 7 + [False] * 300) == TIMEOUT   # 140 ms beep, then nothing: back to idle
+
+
 def test_looks_like_noise_catches_music_bleed():
     from jarvis.core.voice.text import looks_like_noise
     for junk in ["D" + "a" * 600, "Daaaaaa.", "la la la la", "Na na na na na.", "lalalala",

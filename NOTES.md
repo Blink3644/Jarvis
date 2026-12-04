@@ -175,7 +175,25 @@
 
 ## Stage A2 (voice) — `jarvis/core/voice/`
 - assistant.py state machine: idle(wake) / listen / ptt / busy(think+speak, listens only for "stop") / followup / mic_lost.
-- Wake: openwakeword 0.6.0 `hey_jarvis`, ONNX. threshold = 1 - wake_sensitivity. Paused while speaker busy + 0.5 s.
+- Wake: openwakeword 0.6.0 `hey_jarvis`, ONNX. Paused while speaker busy + 0.5 s. Rules in `voice/wakegate.py`
+  (pure, tested): threshold = 1 - wake_sensitivity, and the score must stay over it for `patience` frames in a row
+  (2; 3 when the slider is at 0.2 or lower). Log: "wake word (score X held N frames, needs Y)".
+- Wake word tuning (2026-12-04): measured with the real model on Kokoro TTS clips (8 voices x 3 commands, said in one
+  breath and with a 1 s pause; 12 near-miss sentences like "Hey Travis", "Hey Charles", "Hey Javier"; white/brown
+  noise, chords, gunshot and keyboard noise, alone and mixed in). Real "Hey Jarvis": 5-8 frames over 0.5 in a row.
+  Near-misses: "Hey Charles" one frame at 0.91, "Hey Travis" 3 frames up to 0.97; noise alone never over 0.25.
+  So a threshold can't stop one-frame spikes on speech (why friends still got false wakes at the lowest
+  sensitivity); 2 frames in a row removed them with no extra misses (clean or noisy), 3 at the strict end also
+  removed "Hey Travis". Tried and rejected: openWakeWord's Silero VAD gate (`vad_threshold=0.5`): no fewer false
+  wakes here and 15-20 more misses in noise. Not tried: a per-user verifier model (openWakeWord
+  `custom_verifier_models`), the next step if false wakes remain.
+- Cut-off fix (2026-12-04): after a wake the endpointer ignores speech that starts and stops in its first 480 ms
+  (`WAKE_SETTLE_MS`, `EndpointSettings.ignore_ms`). The listen beep (140 ms) picked up by the mic, plus the end of
+  a drawn-out "Jarvis", counted as the command starting, so "Hey Jarvis ... (pause) ... what time is it" ended in
+  the pause and the command was lost (6 of 24 clips with the beep audible; 0 of 24 after). Speech still going at
+  480 ms counts (one-breath commands), and if speech only happened inside the window the turn is handed over at the
+  5 s start timeout instead of dropped. Simulation: the real VoiceAssistant with real wake model + webrtcvad,
+  fake mic/STT (scratch only; HF is blocked in cloud sessions, so Whisper wasn't run).
 - STT: faster-whisper `base.en` local CPU int8 (free, no quota, ~0.4 s); models in %APPDATA%/Jarvis/models/whisper. Hint words -> `hotwords`.
 - VAD: webrtcvad mode 3, 20 ms frames; endpoint.py (pure, tested). Follow-up needs 300 ms clear speech.
 - Follow-up noise filter: `text.looks_like_noise` drops follow-up transcripts with no real words (music bleed on a

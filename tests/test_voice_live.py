@@ -7,7 +7,7 @@ import numpy as np
 from jarvis.core.registry import Registry, Tool
 from jarvis.core.voice import assistant as A
 from jarvis.core.voice.live import LiveSession, classify_live_error
-from tests.test_voice_assistant import (SIL, SPEECH, WAKE, Clock, FakeBrain, FakeMic, FakeSpeaker,
+from tests.test_voice_assistant import (HEY, SIL, SPEECH, Clock, FakeBrain, FakeMic, FakeSpeaker,
                                         FakeSTT, FakeUI, FakeVad, FakeWake, wait_for)
 
 
@@ -159,7 +159,7 @@ def make_live(**cfg):
 def test_wake_opens_live_and_streams_mic():
     va, mic, sp, brain, ui, sessions = make_live()
     try:
-        mic.feed(SIL, WAKE, *[SPEECH] * 5)
+        mic.feed(SIL, *HEY, *[SPEECH] * 5)
         assert wait_for(lambda: va.state == A.LIVE and sessions and sessions[0].frames >= 5)
         assert brain.asked == []                       # normal pipeline not used
         sessions[0].cb["on_audio"](np.zeros(10, np.int16))
@@ -172,7 +172,7 @@ def test_wake_opens_live_and_streams_mic():
 def test_live_off_uses_normal_mode():
     va, mic, sp, brain, ui, sessions = make_live(live_mode=False)
     try:
-        mic.feed(SIL, WAKE, *[SPEECH] * 10, *[SIL] * 12)
+        mic.feed(SIL, *HEY, *[SPEECH] * 10, *[SIL] * 12)
         assert wait_for(lambda: brain.asked == ["what time is it"])
         assert sessions == []
     finally:
@@ -182,7 +182,7 @@ def test_live_off_uses_normal_mode():
 def test_failure_before_reply_falls_back_to_normal_mode():
     va, mic, sp, brain, ui, sessions = make_live()
     try:
-        mic.feed(SIL, WAKE, *[SPEECH] * 10)
+        mic.feed(SIL, *HEY, *[SPEECH] * 10)
         assert wait_for(lambda: sessions and sessions[0].frames >= 10)
         sessions[0].cb["on_closed"](RuntimeError("429 quota"), False)
         mic.feed(*[SIL] * 12)                          # user finished speaking
@@ -196,12 +196,12 @@ def test_failure_before_reply_falls_back_to_normal_mode():
 def test_idle_session_closes_and_stop_word():
     va, mic, sp, brain, ui, sessions = make_live()
     try:
-        mic.feed(SIL, WAKE, SIL)
+        mic.feed(SIL, *HEY, SIL)
         assert wait_for(lambda: va.state == A.LIVE)
         sessions[0].quiet_for = 30
         mic.feed(SIL)
         assert wait_for(lambda: va.state == A.IDLE and sessions[0].closed)
-        mic.feed(*[SIL] * 8, WAKE, SIL)               # wake again after the 0.5 s guard
+        mic.feed(*[SIL] * 8, *HEY, SIL)               # wake again after the 0.5 s guard
         assert wait_for(lambda: len(sessions) == 2 and va.state == A.LIVE)
         sessions[1].user_text = "stop"
         sessions[1].cb["on_user_text"]("stop")

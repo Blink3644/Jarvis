@@ -16,6 +16,7 @@ import numpy as np
 
 from jarvis.core.secrets import redact
 
+from . import wakegate
 from .endpoint import DONE, SPEAKING, TIMEOUT, EndpointSettings, Endpointer
 from jarvis.core.personality import sign_off
 
@@ -32,6 +33,10 @@ PREROLL_FRAMES = 20     # 1.6 s kept from before a wake word / key press
 WAKE_PREROLL = 20       # wake turns keep all of it: Whisper must hear the whole "Hey Jarvis" so it can be
                         # stripped; a shorter clip held only "-vis", heard as "Just ..." / "service, ..."
 PTT_PREROLL = 3         # 0.24 s: catches a word started just before the key press
+WAKE_SETTLE_MS = 480    # after a wake, this long isn't "the command starting": the listen beep (140 ms, plus
+                        # the speaker's delay) and the end of a drawn-out "Jarviiis" (up to 160 ms measured)
+                        # looked like speech, so "Hey Jarvis ... <pause> ... what time is it" ended the turn
+                        # during the pause and the command was lost (6 of 24 test clips with the beep audible)
 
 def level_db(audio) -> str:
     """Peak level of a recording in dBFS, for the log ('-6 dB' is loud, below '-30 dB' is too quiet)."""
@@ -80,6 +85,7 @@ class VoiceAssistant:
         self.tap = None                    # optional fn(frame) for a level meter
         self.wake_test_until = 0.0         # "Test wake word": report scores instead of acting
         self.wake_test_best = 0.0
+        self.gate = wakegate.WakeGate()    # the score must stay high a few frames in a row
         self.speaking = False
         self.wake_reset_pending = False
         self.live_factory = live_factory   # fn(**callbacks) -> LiveSession, or None
@@ -197,7 +203,7 @@ class VoiceAssistant:
             self.turn = None
             end = self.clock()
             self.wake_resume_at = end + SELF_GUARD_S
-            self.wake.reset()
+            self._reset_wake()
             follow = self.cfg.get("followup_seconds", 5)
             if (follow and turn["spoke"] and not turn["cancelled"] and not turn.get("end")
                     and self.state == BUSY):
@@ -232,34 +238,44 @@ class VoiceAssistant:
             self.wake_resume_at = max(self.wake_resume_at, self.clock() + SELF_GUARD_S)
             self.wake_reset_pending = True
 
+    def _reset_wake(self):
+        self.wake.reset()
+        self.gate.reset()
+
     def test_wake(self, seconds=10):
         self.wake_test_best = 0.0
         self.wake_test_until = self.clock() + seconds
 
     def _idle_frame(self, frame):
         if self.speaking or self.speaker.busy:
+            self.gate.reset()
             return
         if self.wake_reset_pending:
             self.wake_reset_pending = False
-            self.wake.reset()
+            self._reset_wake()
         testing = self.clock() < self.wake_test_until
         if not testing and (not self.cfg.get("wake_enabled", True) or self.clock() < self.wake_resume_at):
+            self.gate.reset()             # a run of high scores must be unbroken frames
             return
         score = self.wake.score(frame)
+        need, frames = self.wake_threshold(), self.wake_patience()
+        heard = self.gate.feed(score, need, frames)
         if testing:
-            self.wake_test_best = max(self.wake_test_best, score)
-            if score >= self.wake_threshold():
-                self.wake.reset()
-                self.ui.notice(f"Wake word heard (score {score:.2f}, needs {self.wake_threshold():.2f}).")
+            self.wake_test_best = max(self.wake_test_best, self.gate.held(frames))
+            if heard:
+                self.ui.notice(f"Wake word heard (score {self.gate.held(frames):.2f}, needs {need:.2f}).")
+                self._reset_wake()
             return
-        if score >= self.wake_threshold():
-            log.info("wake word (score %.2f)", score)
-            self.wake.reset()
+        if heard:
+            log.info("wake word (score %.2f held %d frames, needs %.2f)", self.gate.held(frames), frames, need)
+            self._reset_wake()
             self._start_listen("wake")
 
     def wake_threshold(self) -> float:
-        sens = min(0.95, max(0.05, float(self.cfg.get("wake_sensitivity", 0.5))))
-        return 1.0 - sens
+        return wakegate.threshold(self.cfg.get("wake_sensitivity", 0.5))
+
+    def wake_patience(self) -> int:
+        return wakegate.patience(self.cfg.get("wake_sensitivity", 0.5))
 
     def _start_listen(self, source, fallback=False):
         if source in ("wake", "ptt") and not fallback and self.live_enabled():
@@ -276,7 +292,8 @@ class VoiceAssistant:
         self.ep = Endpointer(EndpointSettings(
             frame_ms=20, start_timeout_ms=start_ms, max_ms=max_ms,
             min_speech_ms=300 if source == "followup" else 200,
-            end_silence_ms=int(self.cfg.get("end_silence_ms", 800))))
+            end_silence_ms=int(self.cfg.get("end_silence_ms", 800)),
+            ignore_ms=WAKE_SETTLE_MS if source == "wake" and not fallback else 0))
         self.vad.reset()
         if source != "followup" and not fallback and self.cfg.get("listen_sound", True) and self.sounds:
             self.speaker.play_now(self.sounds["listen"])
@@ -385,7 +402,7 @@ class VoiceAssistant:
             s.close()
         self.live_frames = []
         self.wake_resume_at = self.clock() + SELF_GUARD_S
-        self.wake.reset()
+        self._reset_wake()
         self._go_idle()
 
     def _live_closed(self, session, err, replied):

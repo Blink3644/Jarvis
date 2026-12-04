@@ -90,13 +90,13 @@ def test_no_key_at_all(monkeypatch):
 
 # ---------- hearing and wake word ----------
 class FakeWake:
-    def __init__(self, peak_at):
-        self.i, self.peak_at = 0, peak_at
+    def __init__(self, peak_at, width=2):
+        self.i, self.peak_at, self.width = 0, peak_at, width
 
     def score(self, frame):
         assert len(frame) == 1280
         self.i += 1
-        return 0.93 if self.i == self.peak_at else 0.01
+        return 0.93 if self.peak_at <= self.i < self.peak_at + self.width else 0.01
 
     def reset(self):
         self.i = 0
@@ -105,6 +105,10 @@ class FakeWake:
 def test_best_wake_score():
     assert sc.best_wake_score(FakeWake(5), np.zeros(1280 * 10, np.int16)) == pytest.approx(0.93)
     assert sc.best_wake_score(FakeWake(99), np.zeros(1280 * 10, np.int16)) == pytest.approx(0.01)
+    # judged like the live wake gate: a one-frame spike doesn't count when 2 frames in a row are needed
+    clip = np.zeros(1280 * 10, np.int16)
+    assert sc.best_wake_score(FakeWake(5, width=1), clip, frames=2) == pytest.approx(0.01)
+    assert sc.best_wake_score(FakeWake(5, width=2), clip, frames=2) == pytest.approx(0.93)
 
 
 def test_wake_word_check(monkeypatch):
