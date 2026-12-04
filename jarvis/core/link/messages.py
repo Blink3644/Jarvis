@@ -22,6 +22,7 @@ SCHEMAS: dict[str, dict[str, tuple[type, int]]] = {
     "hello": {"device_id": _ID, "name": _NAME, "nonce": (str, 64)},          # server -> client, first
     "auth": {"device_id": _ID, "sig": (str, 200)},                           # client proves its key
     # pairing (SPAKE2 with the 6-digit code; see pairing.py)
+    "pair_request": {"device_id": _ID, "name": _NAME, "port": (int, 65535)},   # "I want to link" (no secret)
     "pair_start": {"device_id": _ID, "name": _NAME, "spake": (str, 200), "cert": (str, 4000),
                    "port": (int, 65535)},
     "pair_reply": {"spake": (str, 200)},
@@ -42,7 +43,7 @@ SCHEMAS: dict[str, dict[str, tuple[type, int]]] = {
 
 # error codes a peer may send back
 ERRORS = ("bad_message", "version", "not_paired", "not_allowed", "no_pairing", "busy", "wrong_code",
-          "muted", "rate_limited", "unknown_type", "failed")
+          "muted", "rate_limited", "unknown_type", "failed", "not_now")
 
 
 class BadMessage(ValueError):

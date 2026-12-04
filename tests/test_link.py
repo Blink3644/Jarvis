@@ -197,7 +197,7 @@ def test_wrong_code_and_three_tries(pcs):
         with pytest.raises(LinkError, match="didn't match"):
             b.pair_with(f"127.0.0.1:{a.port}", wrong)
     assert a.pairing_status()["state"] == "failed"
-    with pytest.raises(LinkError, match="isn't showing a pairing code"):
+    with pytest.raises(LinkError, match="isn't showing a code"):
         b.pair_with(f"127.0.0.1:{a.port}", code)                     # right code, but it's dead now
     assert a.store.all() == [] and b.store.all() == []
 
@@ -210,6 +210,78 @@ def test_no_code_shown_and_expired_code(pcs):
     a._pairing.expires = time.monotonic() - 1
     with pytest.raises(LinkError, match="isn't showing"):
         b.pair_with(f"127.0.0.1:{a.port}", code)
+
+
+# ---------- "click Link, type the code in the popup" ----------
+def test_link_request_popup_then_code_links_both(pcs):
+    a, b = pcs                                    # b clicks Link next to a; a's person types the code
+    popups = []
+    a.on_link_request = popups.append
+    code = b.request_link(f"127.0.0.1:{a.port}", "Gaming")
+    assert popups == ["Laptop"] and a.incoming_request()["name"] == "Laptop"
+    assert b.pairing_status()["target_name"] == "Gaming" and b.pairing_status()["code"] == code
+    assert a.store.all() == [] and b.store.all() == []        # asking alone links nothing
+    assert a.accept_request(code[:3] + " " + code[3:]) == "Laptop"
+    assert a.incoming_request() is None and b.pairing_status()["state"] == "paired"
+    assert b.pairing_status()["peer_name"] == "Gaming"
+    assert {p.name for p in a.store.all()} == {"Laptop"} and {p.name for p in b.store.all()} == {"Gaming"}
+    assert a.ping(a.store.all()[0].device_id) is True
+
+
+def test_link_request_wrong_code_keeps_popup_until_tries_run_out(pcs):
+    a, b = pcs
+    code = b.request_link(f"127.0.0.1:{a.port}")
+    wrong = "000000" if code != "000000" else "111111"
+    for _ in range(3):
+        with pytest.raises(LinkError, match="didn't match"):
+            a.accept_request(wrong)
+    assert a.incoming_request() is not None
+    with pytest.raises(LinkError, match="isn't showing a code"):
+        a.accept_request(code)                                   # code dead after 3 tries
+    assert a.incoming_request() is None and a.store.all() == [] and b.store.all() == []
+
+
+def test_only_the_asked_pc_may_use_the_code(tmp_path, pcs):
+    a, b = pcs
+    c = _make(tmp_path, "Intruder")
+    try:
+        code = b.request_link(f"127.0.0.1:{a.port}")
+        with pytest.raises(LinkError, match="isn't showing a code"):
+            c.pair_with(f"127.0.0.1:{b.port}", code)             # right code, wrong PC
+        assert b.store.all() == []
+    finally:
+        c.stop()
+
+
+def test_not_now_busy_and_link_off(tmp_path, pcs):
+    a, b = pcs
+    c = _make(tmp_path, "Third")
+    try:
+        b.request_link(f"127.0.0.1:{a.port}")
+        with pytest.raises(LinkError, match="Another PC is linking"):
+            c.request_link(f"127.0.0.1:{a.port}")                # one popup at a time
+        assert c.pairing_status() is None
+        a.decline_request()
+        assert a.incoming_request() is None
+        with pytest.raises(LinkError, match="said Not now"):
+            b.request_link(f"127.0.0.1:{a.port}")                # quiet for a minute after Not now
+        c.request_link(f"127.0.0.1:{a.port}")                    # others still can
+        assert a.incoming_request()["name"] == "Third"
+        a._incoming.expires = time.monotonic() - 1
+        with pytest.raises(LinkError, match="ran out"):
+            a.accept_request("123456")
+    finally:
+        c.stop()
+    off = Link(store=PeerStore(tmp_path / "off.json"), use_discovery=False)
+    with pytest.raises(LinkError, match="Switch on the link"):
+        off.request_link("127.0.0.1:1")
+
+
+def test_link_request_to_unreachable_pc(pcs):
+    a, b = pcs
+    with pytest.raises(LinkError, match="couldn't reach"):
+        b.request_link("127.0.0.1:1")
+    assert b.pairing_status() is None
 
 
 def test_pin_mismatch_is_refused(pcs):
@@ -413,11 +485,46 @@ def test_linked_page_builds_with_fake_widgets(monkeypatch, tmp_path):
     sw = SimpleNamespace(ctk=mock.MagicMock(), cfg={"link_enabled": False}, win=mock.MagicMock(),
                          _scroll=lambda tab: mock.MagicMock(), _section=lambda *a: mock.MagicMock(), _label=lambda *a, **k: mock.MagicMock(),
                          _check=lambda *a, **k: None, _entry=lambda *a, **k: None, _say=said.append,
-                         _later=lambda fn: fn(), _ask_yes=lambda *a: True)
+                         _later=lambda fn: fn(), _ask_yes=lambda *a: True, h=mock.MagicMock())
     p = page.LinkedPage(sw, mock.MagicMock())
     p.refresh()
-    p._show_code()
-    assert said and "Turn on" in said[-1]                # link is off: plain message, no crash
+    p._link("")
+    assert "Type the other PC's address" in said[-1]
+    p._link("127.0.0.1:1", "Gaming")
+    for _ in range(100):
+        if "Switch on the link" in said[-1]:
+            break
+        time.sleep(0.02)
+    assert "Switch on the link" in said[-1]              # link is off: plain message, no crash
+    assert not p.busy and lk.pairing_status() is None
+    # the switch and "Save name" save straight away
+    saved = []
+    monkeypatch.setattr("jarvis.core.config.save", saved.append)
+    sw.switch_var = mock.MagicMock()
+    p.switch = sw.switch_var
+    p.switch.get.return_value = True
+    p._switched()
+    assert saved[-1]["link_enabled"] is True and sw.cfg["link_enabled"] is True
+    assert sw.h.call.call_args[0] == ("apply", sw.cfg)
+    sw.vars = {"link_name": mock.MagicMock(), "link_port": mock.MagicMock()}
+    sw.vars["link_name"].get.return_value = "Carsen's PC"
+    sw.vars["link_port"].get.return_value = "80"
+    p._save_name()
+    assert "1024 to 65535" in said[-1]
+    sw.vars["link_port"].get.return_value = "47390"
+    p._save_name()
+    assert saved[-1]["link_name"] == "Carsen's PC" and saved[-1]["link_port"] == 47390 and said[-1] == "Saved."
+    # the code box: waiting, then linked
+    from jarvis.core.link import pairing as _pairing
+    lk._pairing = _pairing.HostPairing(target_name="Gaming")
+    p.refresh()
+    assert p.code_shown
+    p.code_label.configure.assert_any_call(text=f"{lk._pairing.code[:3]} {lk._pairing.code[3:]}")
+    lk._pairing.state, lk._pairing.peer_name = "paired", "Gaming"
+    p.refresh()
+    p.code_title.configure.assert_any_call(text="Linked with Gaming")
+    p._code_button()
+    assert lk.pairing_status() is None and not p.code_shown
     p._set_perm("d1", "intercom", False)
     assert not lk.store.get("d1").allows("intercom")
     assert not hasattr(p, "scare_target")               # no jumpscare module loaded: no card
@@ -655,3 +762,47 @@ def test_bulk_stalled_sender_times_out(pcs, monkeypatch):
     assert _raw_bulk(b, a, stall) in ("error", "ConnectionClosedOK", "ConnectionClosedError")
     assert b.send_bulk(bid, "jumpscare", BODY, {"image": data})[0] == "ok"      # not stuck "busy"
     assert len(got) == 1
+
+
+def test_popup_digit_boxes_take_typing_and_paste():
+    from jarvis.core.ui.link_request import spread_digits
+    empty = [""] * 6
+    assert spread_digits("4", 0, empty) == (["4", "", "", "", "", ""], 1)
+    assert spread_digits("482 913", 0, empty) == (list("482913"), 5)          # pasted with a space
+    assert spread_digits("482-913", 2, empty) == (["", "", "4", "8", "2", "9"], 5)   # extra digits dropped
+    assert spread_digits("x", 3, list("123456")) == (["1", "2", "3", "", "5", "6"], 3)
+
+
+def test_popup_links_and_not_now(monkeypatch):
+    """The popup with stand-in widgets: Not now declines; a typed code links; a wrong code says so."""
+    from unittest import mock
+    from jarvis.core.ui import link_request
+    lk = mock.MagicMock()
+    lk.incoming_request.return_value = {"name": "Laptop", "seconds_left": 290}
+    pop = link_request.LinkRequestPopup(mock.MagicMock(), None, "Laptop", lk=lk)
+    pop.boxes = [mock.MagicMock() for _ in range(6)]
+    for b, d in zip(pop.boxes, "48291"):
+        b.get.return_value = d
+    pop.boxes[5].get.return_value = ""
+    pop.link_now()
+    assert not pop.busy and not lk.accept_request.called       # only 5 digits
+    pop.boxes[5].get.return_value = "3"
+    lk.accept_request.return_value = "Laptop"
+    pop.link_now()
+    for _ in range(100):
+        if pop.result:
+            break
+        time.sleep(0.01)
+    lk.accept_request.assert_called_with("482913")
+    assert pop.result == (True, "Laptop")
+    lk.accept_request.side_effect = LinkError("That code didn't match.")
+    pop.result, pop.busy = None, False
+    pop.link_now()
+    for _ in range(100):
+        if pop.result:
+            break
+        time.sleep(0.01)
+    assert pop.result == (False, "That code didn't match.")
+    pop.busy = False
+    pop.not_now()
+    assert lk.decline_request.called

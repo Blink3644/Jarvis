@@ -10,6 +10,7 @@ or a bulk request (a file sent in pieces, e.g. a jumpscare picture), still one r
   client -> bulk_begin {for_type, part, bytes, sha256}   server -> ok | error   (checked BEFORE any data)
   client -> bulk_chunk {data} ... (no answers)            ... repeated for each part ...
   client -> <for_type> {body}                             server -> the handler's reply
+or a link request ("<PC> wants to link", no secret): pair_request -> ok | error
 or, while the other PC shows a pairing code: pair_start / pair_reply / pair_confirm / pair_done.
 
 Who is who:
@@ -104,7 +105,10 @@ class Link:
         self.online: dict[str, bool | None] = {}     # device id -> True on / False off / None not sharing
         self.removed_by: set[str] = set()            # PCs that refused us because they removed the link
         self.discovery = disc.Discovery() if use_discovery else None
-        self._pairing: pairing.HostPairing | None = None
+        self._pairing: pairing.HostPairing | None = None     # we show a code (we clicked Link)
+        self._incoming: pairing.LinkRequest | None = None     # another PC asked us to link (the popup)
+        self._not_now: dict[str, float] = {}                  # device id -> no new popup until this time
+        self.on_link_request = None                           # set by the app: shows the popup (any thread)
         self._loop: asyncio.AbstractEventLoop | None = None
         self._thread: threading.Thread | None = None
         self._main_task = None
@@ -193,6 +197,7 @@ class Link:
             self._thread.join(5)
         self._thread = None
         self._pairing = None
+        self._incoming = None
         self.listening = False
         self.online.clear()
         self.status = "Off."
@@ -318,6 +323,8 @@ class Link:
             t, b = await self._recv(ws)
             if t == "pair_start":
                 return await self._host_pair(ws, ip, b)
+            if t == "pair_request":
+                return await self._host_request(ws, ip, b)
             if t != "auth":
                 return await self._error(ws, "bad_message")
             peer = self.store.get(b["device_id"])
@@ -426,13 +433,38 @@ class Link:
         finally:
             self._bulk_busy = False
 
+    async def _host_request(self, ws, ip, b):
+        """Another PC asks to link: remember it and show the popup. Grants nothing; the person here still has
+        to type the code that PC shows. One request at a time, and "Not now" keeps a PC quiet for a minute."""
+        dev = b["device_id"]
+        if not _valid_id(dev) or dev == self.me.device_id:
+            return await self._error(ws, "bad_message")
+        now = time.monotonic()
+        with self._lock:
+            if self._not_now.get(dev, 0) > now:
+                return await self._error(ws, "not_now")
+            r = self._incoming
+            if r and r.active() and r.device_id != dev:
+                return await self._error(ws, "busy")
+            name = safe_line(b["name"], 40, "Jarvis PC")
+            self._incoming = pairing.LinkRequest(dev, name, ip, b["port"])
+        await ws.send(make("ok"))
+        log.info("link: %s asked to link", name)
+        cb = self.on_link_request
+        if cb:
+            try:
+                cb(name)
+            except Exception:
+                log.exception("link: couldn't show the link request")
+
     async def _host_pair(self, ws, ip, b):
         s = self._pairing
         if not s or not s.active():
             return await self._error(ws, "no_pairing")
         if s.busy:
             return await self._error(ws, "busy")
-        if not _valid_id(b["device_id"]) or b["device_id"] == self.me.device_id or not s.use_try():
+        if (not _valid_id(b["device_id"]) or b["device_id"] == self.me.device_id
+                or (s.target_id and b["device_id"] != s.target_id) or not s.use_try()):
             return await self._error(ws, "no_pairing")
         s.busy, ok = True, False
         try:
@@ -563,7 +595,50 @@ class Link:
         await ws.send(make(t, **body))
         return await self._recv(ws, BULK_TIMEOUT_S)
 
-    async def _pair_with(self, host, port, code):
+    async def _send_request(self, host, port, s: pairing.HostPairing):
+        """Tell the PC at host:port that we want to link (it shows a popup). Returns its device id and name."""
+        try:
+            ws, _der = await self._open(host, port)
+        except Exception as e:
+            log.info("link: link target not reachable (%s)", type(e).__name__)
+            raise LinkError("I couldn't reach that PC. Check Jarvis is running there with the link switched on, "
+                            "and that Windows Firewall allows Jarvis on Private networks.") from None
+        try:
+            ht, hb = await self._recv(ws)
+            if ht == "error":
+                raise LinkError("That PC is busy. Wait a minute and try again.")
+            if ht != "hello" or not _valid_id(hb["device_id"]):
+                raise LinkError("That doesn't look like a Jarvis PC.")
+            if hb["device_id"] == self.me.device_id:
+                raise LinkError("That's this PC.")
+            s.target_id = hb["device_id"]                     # before the popup shows: only that PC may use the code
+            await ws.send(make("pair_request", device_id=self.me.device_id, name=self.name, port=self.port))
+            t, b = await self._recv(ws)
+            if t == "error":
+                raise LinkError({
+                    "busy": "Another PC is linking with that one right now. Try again in a minute.",
+                    "not_now": "That PC said Not now. Try again in a minute.",
+                    "bad_message": "That PC has an older Jarvis. Update Jarvis on both PCs.",
+                }.get(b["code"], "That PC refused the link request."))
+            if t != "ok":
+                raise LinkError("Linking went wrong. Try again.")
+            return hb["device_id"], safe_line(hb["name"], 40, "Jarvis PC")
+        except VersionMismatch:
+            raise LinkError("That PC has a different Jarvis version. Update Jarvis on both PCs.") from None
+        except BadMessage:
+            raise LinkError("That PC has an older Jarvis. Update Jarvis on both PCs.") from None
+        except LinkError:
+            raise
+        except Exception:
+            log.exception("link: link request failed")
+            raise LinkError("Linking went wrong. Try again.") from None
+        finally:
+            try:
+                await ws.close()
+            except Exception:
+                pass
+
+    async def _pair_with(self, host, port, code, expect=None):
         try:
             ws, der = await self._open(host, port)
         except Exception as e:
@@ -579,6 +654,8 @@ class Link:
                 raise LinkError("That doesn't look like a Jarvis PC.")
             if hb["device_id"] == self.me.device_id:
                 raise LinkError("That's this PC.")
+            if expect and hb["device_id"] != expect:
+                raise LinkError("A different PC answered than the one that asked to link, so nothing was saved.")
             sp = pairing.spake(code)
             await ws.send(make("pair_start", device_id=self.me.device_id, name=self.name,
                                spake=base64.b64encode(sp.start()).decode("ascii"), cert=self.me.cert_pem,
@@ -586,8 +663,8 @@ class Link:
             t, b = await self._recv(ws, 20)
             if t == "error":
                 raise LinkError({
-                    "no_pairing": "That PC isn't showing a pairing code right now (or the code ran out). "
-                                  "Click 'Pair a new PC' there first.",
+                    "no_pairing": "That PC isn't showing a code any more (it ran out or was cancelled). "
+                                  "Click Link on it again.",
                     "busy": "Another PC is pairing with it right now. Try again in a moment.",
                 }.get(b["code"], "That PC refused to pair."))
             if t != "pair_reply":
@@ -642,7 +719,58 @@ class Link:
             return None
         s.active()
         return {"state": s.state, "code": s.code, "seconds_left": s.seconds_left(), "tries_left": s.tries_left,
-                "peer_name": s.peer_name, "phrase": s.phrase}
+                "peer_name": s.peer_name, "phrase": s.phrase, "target_name": s.target_name}
+
+    def request_link(self, address: str, name: str = "") -> str:
+        """We clicked Link next to another PC: make a code, show it here, and pop up a box on that PC where
+        its person types the code. Returns the code. Raises LinkError with a plain sentence."""
+        if not self.listening:
+            raise LinkError("Switch on the link at the top of this page first. " + self.status)
+        host, port = split_address(address)
+        s = pairing.HostPairing(target_name=safe_line(name, 40))
+        self._pairing = s
+        try:
+            _dev, their_name = self._run(self._send_request(host, port, s))
+        except BaseException:
+            if self._pairing is s:
+                self._pairing = None
+            raise
+        s.target_name = s.target_name or their_name
+        log.info("link: asked %s to link; code shown", s.target_name)
+        return s.code
+
+    def incoming_request(self) -> dict | None:
+        """The 'wants to link' popup: {'name', 'seconds_left'} while a request is waiting, else None."""
+        r = self._incoming
+        if not r or not r.active():
+            return None
+        return {"name": r.name, "seconds_left": max(0, int(r.expires - time.monotonic()))}
+
+    def accept_request(self, code: str) -> str:
+        """The person here typed the code the asking PC shows. Returns that PC's name once linked."""
+        r = self._incoming
+        if not r or not r.active():
+            self._incoming = None
+            raise LinkError("That request ran out. Click Link on the other PC again.")
+        code = pairing.clean_code(code)
+        if not code:
+            raise LinkError("Type the 6-digit code shown on the other PC.")
+        try:
+            name, _phrase = self._run(self._pair_with(r.host, r.port, code, expect=r.device_id))
+        except LinkError as e:
+            if "any more" in str(e) or "different PC" in str(e):
+                self._incoming = None
+            raise
+        self._incoming = None
+        self._not_now.pop(r.device_id, None)
+        return name
+
+    def decline_request(self) -> None:
+        """"Not now": close the popup, and that PC can't pop it up again for a minute."""
+        r, self._incoming = self._incoming, None
+        if r:
+            self._not_now[r.device_id] = time.monotonic() + pairing.NOT_NOW_SECONDS
+            log.info("link: link request from %s declined", r.name)
 
     def cancel_pairing(self) -> None:
         if self._pairing and self._pairing.state == "waiting":

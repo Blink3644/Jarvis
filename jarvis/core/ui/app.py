@@ -121,6 +121,8 @@ class App:
         self.ui = FrontEnd(self.overlay, self.tray)
         self._start_voice = start_voice
         self.update_info = None
+        self.link_popup = None
+        _link().on_link_request = self._link_requested
         self.panel_moving = False      # tray tick for "Move on-screen panel" (the panel applies it on its own thread)
 
     # ---------- lifecycle ----------
@@ -298,6 +300,20 @@ class App:
     # ---------- settings window ----------
     def open_settings(self):
         self.overlay.call(self._open_settings_on_tk)
+
+    def _link_requested(self, name):
+        """Another Jarvis PC clicked Link next to this one (link thread): show the type-the-code popup."""
+        self.ui.notice(f"{name} wants to link with this PC.")
+        self.overlay.call(lambda: self._show_link_popup(name))
+
+    def _show_link_popup(self, name):
+        import customtkinter as ctk
+        from . import link_request
+        try:
+            self.link_popup = link_request.show(ctk, self.overlay.root, name, current=self.link_popup,
+                                                open_settings=self._hooks().open_settings)
+        except Exception:
+            log.exception("could not show the link request")
 
     def open_setup_guide(self):
         self.overlay.call(self._open_setup_guide_on_tk)
