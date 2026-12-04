@@ -435,6 +435,13 @@ class App:
             def preview_look(self, key, side=None):
                 app.overlay.preview_look(key, side)
 
+            def set_panel_size(self, percent, done):
+                """Settings > Look > Size slider: the pop-up shows at that size while dragging; saved on release."""
+                from jarvis.core.ui.overlay import clamp_size
+                app.overlay.set_size(clamp_size(percent))
+                if done:
+                    app.overlay.call(lambda: config.save(app.cfg))    # after the pop-up has moved its corner
+
             def apply(self, cfg):
                 old_wake = app.cfg.get("wake_model")
                 # These windows save a copy of the config taken when they opened. The pop-up's spot

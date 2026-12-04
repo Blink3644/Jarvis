@@ -136,3 +136,21 @@ def test_saving_settings_keeps_where_the_panel_was_moved(monkeypatch):
     assert app.cfg["theme"] == "minimal"                       # the window's own change still applies
     assert app.cfg["overlay_pos"] == [900, 40] and app.cfg["overlay_widths"] == {"hud": 420}
     assert saved and saved[-1]["overlay_pos"] == [900, 40]     # and that's what's on disk for next start
+
+
+def test_panel_size_hook_shows_it_and_saves_on_release(monkeypatch):
+    from jarvis.core import config
+    saved = []
+    monkeypatch.setattr(config, "save", lambda cfg: saved.append(True))
+    app = App.__new__(App)
+    app.cfg = {"overlay_size": 100}
+
+    class Ov(Rec):
+        def call(self, fn):
+            fn()
+    app.overlay, app.va = Ov(), None
+    h = app._hooks()
+    h.set_panel_size(123, False)                   # dragging: shown at once, not saved yet
+    assert app.overlay.calls == [("set_size", (125,))] and not saved
+    h.set_panel_size(400, True)                    # released: clamped and saved
+    assert app.overlay.calls[-1] == ("set_size", (150,)) and saved == [True]

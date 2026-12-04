@@ -203,3 +203,32 @@ def test_resize_in_move_mode_saves_width():
         ov.stop()
         time.sleep(0.2)
     assert not ov.failed
+
+
+LONG = ("About 4 to 5 minutes a side for medium-rare, sir. Let it rest for five minutes after, "
+        "and check it with a thermometer if you have one.")
+
+
+@pytest.mark.parametrize("key", sorted(looks.LOOKS))
+@pytest.mark.parametrize("right", [False, True])
+def test_size_setting_scales_the_whole_panel_evenly(key, right):
+    """Settings > Look > Size: every size is the same panel, larger or smaller. Text breaks into the same
+    lines (no re-flow) and the picture grows in proportion, so the box keeps its shape."""
+    c = ctx("speaking", user="how long do steaks take on the grill?", body=LONG)
+    base = looks.get(key, None, right)
+    base.render(c, 1.0)
+    lines = [t[2] for t in base.texts]
+    for k in (0.75, 0.9, 1.15, 1.25, 1.5, 1.875, 2.25):        # Size 75-150 % times Windows display scaling
+        lk = looks.get(key, None, right)
+        img = lk.render(c, k)
+        assert [t[2] for t in lk.texts] == lines, (key, k)
+        assert abs(img.width - base.base.width * k) <= 1, (key, k)
+        assert abs(img.height - base.base.height * k) <= 2, (key, k)
+        assert lk.compose(0.5, 0.5).size == img.size
+
+
+def test_fonts_keep_fractional_sizes():
+    """Rounding text to whole pixels made it grow a little more or less than the rest of the panel."""
+    assert looks.font("ui", 13 * 1.25).size == pytest.approx(16.25)
+    assert looks.font("ui", 13 * 1.25) is looks.font("ui", 16.25)   # cached
+    assert looks.font("ui", 2).size == 6                              # never unreadably small

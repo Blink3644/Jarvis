@@ -19,6 +19,7 @@ without a screen. The widgets are below.
     self_check_env() -> selfcheck.Env (the running Jarvis's settings, voice and link, for "Run self-check")
     voice_volume() -> int             (Jarvis's voice volume now; a voice command may have changed it)
     set_voice_volume(percent, done)   (slider moved: heard at once; done=True on release saves it)
+    set_panel_size(percent, done)     (Look > Size slider moved: the pop-up shows at that size; done=True saves it)
 """
 import copy
 import json
@@ -138,6 +139,8 @@ HOVER = {
     "reply_mode": "Spoken: Jarvis talks. On-screen text: a small panel shows the answer. Both: it does both.",
     "theme": "The style of the small pop-up that shows when Jarvis listens, thinks and speaks. Click Preview "
              "to see it without saving.",
+    "overlay_size": "Makes the whole pop-up bigger or smaller: text, orb and glow together, keeping its shape. "
+                    "It shows while you drag, and stays sharp at every size.",
     "orb_side": "Puts the glowing orb on the left or right of the pop-up, in every look.",
     "settings_theme": "Colours and style of this settings window. Click Save to see it.",
     "startup_greeting": "What Jarvis says when it starts: nothing, a short hello, or a daily brief with the "
@@ -402,6 +405,9 @@ def build_cfg(base: dict, form: dict) -> tuple[dict, list[str]]:
             cfg["wake_model"] = wm
     if "voice_volume" in f:
         cfg["voice_volume"] = volume.clamp(f["voice_volume"])
+    if "overlay_size" in f:
+        from .overlay import clamp_size
+        cfg["overlay_size"] = clamp_size(f["overlay_size"])
     if "wake_sensitivity" in f:
         v = _num(f["wake_sensitivity"], "Wake word sensitivity", 0.1, 0.9, float, errors)
         if v is not None:
@@ -893,6 +899,7 @@ class SettingsWindow:
                            state="normal" if self.h.get("preview_look") else "disabled").pack(side="right", pady=(0, 4))
         self._menu(s, "orb_side", ORB_SIDE_LABELS, c.get("orb_side", "left"),
                    "Side of the panel the orb sits on (every look)")
+        self._size_row(s)
         self._label(s, "Drag the panel's left or right edge in move mode to make it wider or narrower "
                        "(tray menu > Move on-screen panel).", color="gray60")
         self._hw(s, "theme")
@@ -1264,6 +1271,39 @@ class SettingsWindow:
         p = volume.clamp(self.vars["voice_volume"].get())
         self.cfg["voice_volume"] = p
         self.h.call("set_voice_volume", p, True)
+
+    def _size_row(self, s):
+        """Settings > Look > Size: the pop-up shows at that size while dragging, saved on release (no Save needed)."""
+        from .overlay import SIZES, clamp_size
+        ctk = self.ctk
+        v = self._var("overlay_size", float(clamp_size(self.cfg.get("overlay_size", 100))), "float")
+        live = bool(self.h.get("set_panel_size"))
+
+        def make(r):
+            box = ctk.CTkFrame(r, fg_color="transparent")
+            sl = ctk.CTkSlider(box, from_=SIZES[0], to=SIZES[1], number_of_steps=(SIZES[1] - SIZES[0]) // 5,
+                               variable=v, width=200, command=self._size_moved)
+            sl.pack(side="left")
+            if live:
+                sl.bind("<ButtonRelease-1>", lambda e: self._size_released(), add="+")
+            self.size_label = ctk.CTkLabel(box, text=f"{int(v.get())} %", width=52, anchor="e")
+            self.size_label.pack(side="left", padx=(6, 0))
+            return box
+        self._field(s, "Size of the on-screen panel", make, hover=HOVER["overlay_size"])
+
+    def _size_moved(self, value):
+        from .overlay import clamp_size
+        p = clamp_size(value)
+        self.size_label.configure(text=f"{p} %")
+        if p != getattr(self, "_size_shown", None):     # the slider fires on every pixel; redraw per step
+            self._size_shown = p
+            self.h.call("set_panel_size", p, False)
+
+    def _size_released(self):
+        from .overlay import clamp_size
+        p = clamp_size(self.vars["overlay_size"].get())
+        self.cfg["overlay_size"] = p
+        self.h.call("set_panel_size", p, True)
 
     def _sync_volume(self):
         """Show a volume a voice command set ("speak up") while this window is open."""
