@@ -51,6 +51,7 @@ DEFAULTS = {
     "listen_max_s": 120,              # hard maximum for listen_to_audio (seconds)
     "hint_words": [],                 # extra words to help speech recognition (names, jargon)
     "tts_voice": "en-GB-RyanNeural",
+    "voice_volume": 100,              # Jarvis's own voice, 0-100 % (not the PC volume); slider or "speak louder"
     "gemini_tts_voice": "Charon",     # Gemini prebuilt voice used by tts_voice "jamaican-gemini"
     "followup_seconds": 5,            # keep listening after a reply; 0 = off
     "max_record_seconds": 15,
