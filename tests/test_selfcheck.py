@@ -339,3 +339,16 @@ def test_tests_window_has_the_self_check(monkeypatch):
         top.destroy()
     finally:
         root.destroy()
+
+
+def test_voices_wording(monkeypatch):
+    """Self-check said "... and Jamaican (Gemini) has its key can speak". Each part now reads on its own."""
+    from jarvis.core.voice import jamaican
+    monkeypatch.setattr(sc, "test_clip", lambda env: b"")
+    monkeypatch.setattr(jamaican, "is_downloaded", lambda: True)
+    monkeypatch.setattr(jamaican, "JamaicanVoice", lambda: type("V", (), {
+        "ready": lambda self: True, "synth": lambda self, t, sr: [0.0]})())
+    monkeypatch.setattr(sc.secrets, "get_api_key", lambda: "AIzaFAKE")
+    r = sc.check_voices(Env(cfg(tts_voice="jamaican-gemini")))
+    assert r.status == OK
+    assert r.detail == "British (online) and Jamaican (local) can speak; Jamaican (Gemini) has its key"

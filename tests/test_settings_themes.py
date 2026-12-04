@@ -92,6 +92,7 @@ def test_saving_a_new_theme_redraws_the_open_window(monkeypatch):
         assert win.status is not old_status and win.status.winfo_exists()
         assert win.status.cget("text") == "Saved."
         assert style.CARD_BG == (st.THEMES["neon"][0]["CARD_BG"],) * 2
+        win._ensure_all()                                  # other pages are filled in after the swap
         assert win.vars["settings_theme"].get() == st.LABELS["neon"]
         assert config.load()["settings_theme"] == "neon"
         win.save()                                         # same theme again: no redraw

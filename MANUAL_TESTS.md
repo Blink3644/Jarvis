@@ -5,8 +5,8 @@ For version: 0.1.11
 GitHub already tests the code for every change. This list is only what a computer can't check by itself:
 talking to Jarvis, listening to it, clicking around, or using two PCs. You don't need to be a programmer.
 
-Start with test 1, the self-check: Jarvis checks most things by itself in about 2 minutes, so the other
-tests only cover what it can't.
+Start with "Run self-check" at the top of the Tests window: Jarvis checks most things by itself in about
+2 minutes, so these tests only cover what it can't.
 
 How to do a test:
 - Do the steps in order. Words in quotes are what you say out loud.
@@ -17,25 +17,8 @@ How to do a test:
 
 In this app: open Settings and click the "?" at the bottom left to see this list.
 
-## 1. Self-check and sending results
-Added: 2026-12-03
-Time: about 5 minutes
-No graphics card needed.
-For step 5 you need a free GitHub account (github.com/signup). Without one, use "Copy instead" and send the text to the owner yourself.
-The self-check changes nothing and uses no AI requests. Settings windows flash past while it takes pictures of every page.
-1. In this window, click "Run self-check" and wait until the button says "Run again" (about 2 minutes). Expected: one line says how it went, with green ticks for what works.
-2. If anything has an orange "!", open it. Expected: it says what to do to fix it.
-3. Click "See pictures". Expected: a folder with a picture of the pop-ups and one per settings theme.
-4. Double-click selfcheck.bat in the Jarvis folder. Expected: the same checks in a black window, ending with "Press any key".
-5. Tap "Passed" on this test, then "Send all my results" at the bottom, and press Create on GitHub. Expected: a new issue with your results and the "feedback" label.
-6. Close this window and open it again. Expected: test 1 still shows "Passed" with today's date, and the next test is open.
-7. Extra: tap "Mixed" on another test. Expected: a "What went wrong?" box with a Step menu and a text box. Tap the orange "Mixed" pill to take it back.
-8. Extra: click "Copy results" in the self-check and paste into Notepad. Expected: no API keys, emails or your Windows user name.
-9. Extra: click "Send feedback" at the bottom left of Settings and click "Open on GitHub" with the box empty. Expected: "Write a few words first."
-10. Extra: right-click the tray icon. Expected: a "Send feedback..." item that opens the same window.
-
-## 2. Settings window tour
-Added: 2026-12-03 (was tests 12, 14, 15, 17 and 22)
+## 1. Settings window tour
+Added: 2026-12-03 (was tests 12, 14, 15, 17 and 22). Updated: 2026-12-04 (faster theme change, long text wraps)
 Time: about 10 minutes
 No graphics card needed.
 The self-check already opened every page in every theme and looked for text that's cut off. This test covers what it can't: how things look up close, and clicking.
@@ -45,7 +28,7 @@ The self-check already opened every page in every theme and looked for text that
 4. Click the "?" next to the sensitivity slider. Expected: a dark box explains it, and OK closes it.
 5. General: switch on "Minimize to the tray", click Save, then click the window's minimize button (_). Expected: the window disappears from the taskbar.
 6. Right-click the tray icon > Open settings. Expected: the window comes back. Switch "Minimize to the tray" off again and Save.
-7. Look > "Look of this settings window": pick Tactical and click Save. Expected: the window changes straight away and stays on the same page.
+7. Look > "Look of this settings window": pick Tactical and click Save. Expected: within about a second the whole window switches to the new look in one go (you don't watch it redraw bit by bit), and it stays on the Look page. Then click through a few other pages. Expected: each one shows straight away in the new look.
 8. Click a "?" next to a setting. Expected: the box uses the Tactical colours too.
 9. Put the theme back to "Jarvis (standard)" and Save. Expected: the normal look is back.
 10. Extra: change the theme while on the Voice page and talking. Expected: after Save, the mic level bar still moves.
@@ -53,37 +36,7 @@ The self-check already opened every page in every theme and looked for text that
 12. Extra: About > Check for updates, and if an update shows, click Update. Expected: a Yes / No box asks first. Click No.
 13. Extra: switch Windows between Light and Dark mode and open Settings. Expected: readable in both.
 
-## 3. Pop-up panel tour
-Added: 2026-12-03 (was tests 16, 19 and 10)
-Time: about 10 minutes
-No graphics card needed.
-1. Open popup_looks.png from "See pictures" and zoom in. Expected: smooth corners and glows, and no black boxes around them.
-2. Settings > Look: pick Orbit, click Save, and say "Hey Jarvis, tell me a long story about a dragon." Expected: green LISTENING, amber THINKING, then SPEAKING, and the rings turn smoothly.
-3. Right-click the tray icon > "Move on-screen panel". Expected: a bright outline and "MOVE MODE".
-4. Drag the right edge of the panel outwards. Expected: it gets wider smoothly and the text re-wraps.
-5. Drag the middle of the panel, then double-click it. Expected: it moves, then the outline goes away.
-6. Quit Jarvis from the tray, start it again, and say "Hey Jarvis, what time is it?" Expected: the panel is where you left it, at the same width.
-7. Play a game in borderless or windowed mode with the panel showing. Expected: no frame rate drop, and clicks go through the panel to the game.
-8. Extra: Settings > Look: pick Neon and click "Preview". Expected: the pop-up shows for about 6 seconds, and nothing is saved.
-9. Extra: set "Side of the panel the orb sits on" to Right and Save. Expected: the orb is on the right in every look.
-10. Extra: switch to another look and Save. Expected: it has its own normal width.
-11. Extra: with Windows display scaling above 100%, look at the panel. Expected: sharp text, not blurry.
-
-## 4. Talking to Jarvis every day
-Added: 2026-12-03 (was tests 6, 7, 8 and 10)
-Time: about 5 minutes
-No graphics card needed.
-Step 4 needs Spotify connected in Settings > Integrations. Skip it if you don't use Spotify.
-1. Say "Hey Jarvis, what's the weather today?" then "Hey Jarvis, copy that." Paste (Ctrl+V) into Notepad. Expected: the weather answer is pasted.
-2. Settings > Memory & privacy: switch on "Learn about me" and Save. Say "Hey Jarvis, my favourite food is lasagne." and wait a minute. Expected: a lasagne fact appears under "What Jarvis knows".
-3. Say "Hey Jarvis, forget everything you know about me" and then "yes". Expected: the list is empty.
-4. Close Spotify and say "Hey Jarvis, play some music on Spotify." Expected: music starts within about 10 seconds.
-5. Right-click the tray icon and click "Mute mic", then point at the icon. Expected: the hover text says "mic muted". Click "Mute mic" again.
-6. Settings > General: switch on "Start Jarvis when Windows starts", Save, and restart the PC. Expected: Jarvis starts by itself.
-7. Extra: start a game and say "Hey Jarvis, in this game I always play as a mage." Wait a minute. Expected: the new fact shows the game's name.
-8. Extra: under "What Jarvis knows", edit a fact, Save, then delete it. Expected: both stick after reopening Settings.
-
-## 5. Calendar, ClickUp and reminders
+## 2. Calendar, ClickUp and reminders
 Added: 2026-12-03 (was tests 2, 3 and 5)
 Time: about 30 minutes the first time
 You need a Google account and/or a ClickUp account. Skip the parts you don't use.
@@ -101,17 +54,7 @@ Once they're set up, the self-check tells you each time whether they're still co
 10. Extra: switch on the ClickUp heads-up (30 minutes). Make one task due in 20 minutes and one due today with no time. Expected: a heads-up for the first only.
 11. Extra: switch on "Morning brief" set 2 minutes from now and Save. Expected: Jarvis says the brief at that time.
 
-## 6. Jamaican voices
-Added: 2026-12-03 (was tests 13 and 23)
-Time: about 10 minutes
-Runs on the CPU: no graphics card needed. The first time, it downloads about 115 MB, so be online. The self-check tells you when the voice is ready.
-1. Settings: Personality "Jamaican (light Patois)", voice "jamaican", Save. Say "Hey Jarvis, set a timer for 10 minutes." Expected: a Jamaican voice that starts within about 3 seconds.
-2. Say "Hey Jarvis, set the volume to 40 and take a screenshot." Expected: "40", "volume" and "screenshot" are easy to understand.
-3. Say "Hey Jarvis, what's the weather like, and is it going to rain?" Expected: a short pause at the comma, and it sounds lively, not flat.
-4. Pick the voice "jamaican-gemini", Save, and ask 2 questions. Expected: a clean, natural voice with no buzz and no long gaps.
-5. Turn Wi-Fi off and ask "Hey Jarvis, what time is it?" Expected: it still answers out loud. Put the personality and voice back afterwards.
-
-## 7. A new friend's first start
+## 3. A new friend's first start
 Added: 2026-12-03 (was tests 20 and 21)
 Time: about 15 minutes
 No graphics card needed, except "Better hearing" in step 5.
@@ -128,7 +71,7 @@ To start the guide: write your Gemini key down somewhere safe, remove it in Sett
 10. Extra: open the guide again (Settings > General > "Extra features guide...") and untick Morning brief. Expected: it says "turning off", and after Save it's off.
 11. Extra: remove the key again, restart, and click "Set up later". Expected: Settings opens. Put your key back.
 
-## 8. Two PCs: linking, intercom and jumpscares
+## 4. Two PCs: linking, intercom and jumpscares
 Added: 2026-12-03 (was tests 1, 24 and 25)
 Time: about 20 minutes
 You need two Windows PCs with Jarvis on the same home network. PC A gets pranked; PC B sends. On PC B, have a picture and a short sound (MP3 or WAV) ready. No graphics card needed.
@@ -152,7 +95,7 @@ Run the self-check on both PCs at the end: "Linked PCs" should be green.
 16. Extra: say "Hey Jarvis, which scares do I have?" Expected: it lists them.
 17. Extra: restart Jarvis on PC B. Expected: the saved scares are still there. Delete one. Expected: it's gone.
 
-## 9. Other AI services and Live voice mode
+## 5. Other AI services and Live voice mode
 Added: 2026-12-03 (was tests 4 and 11)
 Time: about 10 minutes
 Steps 1 and 2 need an OpenAI or Anthropic key (Groq is already confirmed). The self-check already tests every key you've added.
@@ -165,7 +108,7 @@ A free Gemini key may have no Live quota. If Jarvis says that in step 3, that's 
 6. Extra: in Live mode, say "Set a timer for one minute." Expected: it goes off after a minute.
 7. Extra: stay quiet for 20 seconds in Live mode. Expected: "Hey Jarvis" is needed again.
 
-## 10. Custom wake word (optional)
+## 6. Custom wake word (optional)
 Added: 2026-11-17
 Time: about an hour
 You need a Google account for the free online notebook. No graphics card needed on your PC.

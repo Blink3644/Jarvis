@@ -175,7 +175,7 @@ def check_hearing(env) -> Result:
 # ---------- voices ----------
 def check_voices(env) -> Result:
     from .voice import gemini_tts, jamaican
-    parts, problems = [], []
+    parts, problems, notes = [], [], []
     try:
         test_clip(env)                      # the British voice made the test sentence
         parts.append("British (online)")
@@ -194,13 +194,14 @@ def check_voices(env) -> Result:
                 problems.append("the Jamaican voice is downloaded but won't speak")
     if voice == gemini_tts.VOICE_ID:
         if secrets.get_api_key():
-            parts.append("Jamaican (Gemini) has its key")
+            notes.append("Jamaican (Gemini) has its key")
         else:
             problems.append("the Gemini Jamaican voice needs a Gemini key")
     if problems:
         return Result("Voices", PROBLEM, _cap("; ".join(problems)) + ".", short="A voice can't speak",
                       fix="Check the internet, then run the self-check again.")
-    return Result("Voices", OK, _and(parts) + " can speak")
+    said = [_and(parts) + " can speak"] if parts else []
+    return Result("Voices", OK, _cap("; ".join(said + notes)))
 
 
 # ---------- sound devices ----------
