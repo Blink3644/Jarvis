@@ -16,7 +16,7 @@ _NON_VISUAL = re.compile(
     r"what('s| is) the (time|date)|what time|lock|shut ?down|restart|sleep|close|quit|"
     r"(open|launch|start)\s+\w+|(play|pause|resume|skip)\b|next (song|track)|previous (song|track)|"
     r"(turn|change) (\w+ ){0,3}(up|down)|louder|quieter|softer|crank|(up|down) (by )?(about |like )?\d+|"
-    r"(music|spotify|song|tunes) (back )?(up|down|to \d+)|clip (that|it)|save (that|a) (clip|replay))\b", re.I)
+    r"(music|spotify|song|tunes) (back )?(up|down|to \d+)|clip (that|it)|save (that|a) (clip|replay)|speak up|your voice)\b", re.I)
 
 
 _LOOK = re.compile(

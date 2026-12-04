@@ -23,7 +23,7 @@ import time
 import numpy as np
 import sounddevice as sd
 
-from . import devices, gemini_tts, jamaican
+from . import devices, gemini_tts, jamaican, volume
 
 log = logging.getLogger(__name__)
 OUT_RATE = 24000
@@ -303,6 +303,10 @@ class Speaker:
             except Exception:
                 log.exception("on_speaking failed")
 
+    def loudness(self, pcm: np.ndarray) -> np.ndarray:
+        """pcm at Jarvis's voice volume, read per 50 ms block so the slider is heard mid-sentence."""
+        return volume.scale(pcm, self.cfg.get("voice_volume", volume.DEFAULT))
+
     def _open(self):
         idx = devices.resolve("output", self.cfg.get("speaker_device", ""))
         if idx is None:
@@ -338,7 +342,7 @@ class Speaker:
                 for i in range(0, len(pcm), BLOCK):
                     if gen != self.gen:
                         break
-                    stream.write(pcm[i:i + BLOCK].reshape(-1, 1))
+                    stream.write(self.loudness(pcm[i:i + BLOCK]).reshape(-1, 1))
             except Exception:
                 log.exception("playback failed")
                 if stream is not None:

@@ -435,3 +435,43 @@ def test_long_labels_wrap_to_the_room_they_have():
         assert cap.cget("wraplength") < 380 and note.cget("wraplength") < 660
     finally:
         root.destroy()
+
+
+def test_voice_volume_in_build_cfg():
+    cfg, errors = sw.build_cfg(dict(config.DEFAULTS), {"voice_volume": 42.4})
+    assert errors == [] and cfg["voice_volume"] == 42
+    cfg, _ = sw.build_cfg(dict(config.DEFAULTS), {"voice_volume": 300})
+    assert cfg["voice_volume"] == 100
+
+
+def test_voice_volume_slider_is_live_and_follows_voice_commands(monkeypatch):
+    live = {"v": 80}
+    calls = []
+
+    def set_vol(p, done):
+        live["v"] = p
+        calls.append((p, done))
+    hooks = {"voice_volume": lambda: live["v"], "set_voice_volume": set_vol, "mic_level": lambda: 0.0}
+    try:
+        win = sw.SettingsWindow(None, {**config.DEFAULTS, "voice_volume": 80}, hooks, hidden=True)
+    except Exception as e:
+        pytest.skip(f"Tk unavailable: {e}")
+    try:
+        assert win.vars["voice_volume"].get() == 80 and win.volume_label.cget("text") == "80 %"
+        assert "Jarvis's voice volume" in " ".join(t for _, t in win.search_index)
+        win._volume_moved(35)                        # dragging: heard at once, saved on release
+        assert calls[-1] == (35, False) and win.volume_label.cget("text") == "35 %"
+        win._volume_released()
+        assert calls[-1] == (35, True)
+        live["v"] = 55                               # "Jarvis, your voice to 55" while the page is open
+        win.show_page("Voice")
+        win._poll_meter()
+        assert win.vars["voice_volume"].get() == 55 and win.volume_label.cget("text") == "55 %"
+        live["v"] = 20                               # changed again by voice while on another page
+        win.show_page("General")
+        applied = []
+        win.h._h["apply"] = applied.append
+        win.save()                                   # Save keeps the voice change, not the old slider spot
+        assert applied[-1]["voice_volume"] == 20
+    finally:
+        win.close()

@@ -103,3 +103,17 @@ def test_move_panel_from_tray_and_panel():
     assert ("refresh_menu", ()) in app.tray.calls
     app._move_done()                  # user double-clicked the panel
     assert not app.panel_moving
+
+
+def test_voice_volume_hooks_change_the_shared_cfg(monkeypatch):
+    from jarvis.core import config
+    saved, played = [], []
+    monkeypatch.setattr(config, "save", lambda cfg: saved.append(cfg["voice_volume"]))
+    app = App.__new__(App)
+    app.cfg = {"voice_volume": 100}
+    app.va = type("VA", (), {"speaker": type("S", (), {"play_now": lambda s, pcm: played.append(pcm)})()})()
+    h = app._hooks()
+    h.set_voice_volume(37, False)                 # dragging: heard at once, nothing saved or played yet
+    assert app.cfg["voice_volume"] == 37 and h.voice_volume() == 37 and not saved and not played
+    h.set_voice_volume(140, True)                 # released: saved, and a sample beep at the new volume
+    assert app.cfg["voice_volume"] == 100 and saved == [100] and len(played) == 1

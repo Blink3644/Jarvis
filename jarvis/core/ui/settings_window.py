@@ -17,6 +17,8 @@ without a screen. The widgets are below.
     install_update(folder) -> None    (app starts update.ps1 on the verified download and quits)
     open_extras() -> None             (the extra features guide; the app closes this window first)
     self_check_env() -> selfcheck.Env (the running Jarvis's settings, voice and link, for "Run self-check")
+    voice_volume() -> int             (Jarvis's voice volume now; a voice command may have changed it)
+    set_voice_volume(percent, done)   (slider moved: heard at once; done=True on release saves it)
 """
 import copy
 import json
@@ -26,6 +28,7 @@ import re
 import threading
 
 from .. import config, paths, providers, secrets
+from ..voice import volume
 from . import style
 from jarvis.pc.timers import parse_clock
 from .looks import LABELS as LOOK_LABELS
@@ -174,6 +177,8 @@ HOVER = {
     "virtual_inputs": "Show pretend microphones made by apps like VB-Cable. Only for advanced setups.",
     "meter": "This bar moves when your microphone hears you. If it stays still, pick another mic.",
     "speaker": "Where Jarvis's voice plays.",
+    "voice_volume": "How loud Jarvis talks (and its beeps). Your PC volume doesn't change. You can also say "
+                    "\"speak up\", \"talk quieter\" or \"your voice to 40 percent\".",
     "voice": "Jarvis's voice. The en-GB ones are British. \"jamaican\" runs on this PC (no graphics card "
              "needed). \"jamaican-gemini\" sounds more natural but is online and uses your Gemini key's "
              "free voice limit.",
@@ -395,6 +400,8 @@ def build_cfg(base: dict, form: dict) -> tuple[dict, list[str]]:
             errors.append("Unknown wake word choice.")
         else:
             cfg["wake_model"] = wm
+    if "voice_volume" in f:
+        cfg["voice_volume"] = volume.clamp(f["voice_volume"])
     if "wake_sensitivity" in f:
         v = _num(f["wake_sensitivity"], "Wake word sensitivity", 0.1, 0.9, float, errors)
         if v is not None:
@@ -1177,6 +1184,7 @@ class SettingsWindow:
         v = self._var("speaker_device", c["speaker_device"] or DEFAULT_DEVICE)
         self._field(s, "Speaker", lambda r: ctk.CTkOptionMenu(r, variable=v, values=[DEFAULT_DEVICE, *outs],
                                                              width=260), hover=HOVER["speaker"])
+        self._volume_row(s)
         v = self._var("tts_voice", c["tts_voice"])
         self._field(s, "Voice (pick one, or type any edge-tts voice name)",
                     lambda r: ctk.CTkComboBox(r, variable=v, values=VOICES, width=260), hover=HOVER["voice"])
@@ -1225,6 +1233,48 @@ class SettingsWindow:
         self._entry(s, "live_idle_seconds", c.get("live_idle_seconds", 20),
                     "End the Live conversation after this many quiet seconds (saves quota)", width=80)
         self._hw(s, "live_mode")
+
+    def _volume_row(self, s):
+        """Jarvis's voice volume: heard while dragging, saved on release (no Save needed), and kept in step
+        with voice commands by _poll_meter."""
+        ctk = self.ctk
+        v = self._var("voice_volume", float(volume.clamp(self.cfg.get("voice_volume"))), "float")
+        self._volume_dragging = False
+
+        def make(r):
+            box = ctk.CTkFrame(r, fg_color="transparent")
+            sl = ctk.CTkSlider(box, from_=0, to=100, number_of_steps=20, variable=v, width=200,
+                               command=self._volume_moved)
+            sl.pack(side="left")
+            sl.bind("<ButtonRelease-1>", lambda e: self._volume_released(), add="+")
+            self.volume_label = ctk.CTkLabel(box, text=f"{int(v.get())} %", width=52, anchor="e")
+            self.volume_label.pack(side="left", padx=(6, 0))
+            return box
+        self._field(s, "Jarvis's voice volume", make, hover=HOVER["voice_volume"])
+
+    def _volume_moved(self, value):
+        p = volume.clamp(value)
+        self._volume_dragging = True
+        self.vars["voice_volume"].set(p)
+        self.volume_label.configure(text=f"{p} %")
+        self.h.call("set_voice_volume", p, False)
+
+    def _volume_released(self):
+        self._volume_dragging = False
+        p = volume.clamp(self.vars["voice_volume"].get())
+        self.cfg["voice_volume"] = p
+        self.h.call("set_voice_volume", p, True)
+
+    def _sync_volume(self):
+        """Show a volume a voice command set ("speak up") while this window is open."""
+        live = self.h.call("voice_volume")
+        if live is None or getattr(self, "_volume_dragging", False) or "voice_volume" not in self.vars:
+            return
+        live = volume.clamp(live)
+        self.cfg["voice_volume"] = live
+        if live != volume.clamp(self.vars["voice_volume"].get()):
+            self.vars["voice_volume"].set(live)
+            self.volume_label.configure(text=f"{live} %")
 
     def _wake_picker(self, p):
         from ..voice import wakewords
@@ -2028,6 +2078,7 @@ class SettingsWindow:
             self._meter_job = None
             return
         lvl = self.h.call("mic_level", default=0.0) or 0.0
+        self._sync_volume()
         try:
             self.meter.set(max(0.0, min(1.0, float(lvl))))
             self._meter_job = self.win.after(100, self._poll_meter)
@@ -2063,6 +2114,7 @@ class SettingsWindow:
         return form
 
     def save(self):
+        self._sync_volume()                      # a voice command may have changed it since the page was shown
         cfg, errors = build_cfg(self.cfg, self.collect_form())
         if errors:
             return self._say(errors[0])

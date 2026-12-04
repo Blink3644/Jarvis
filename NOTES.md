@@ -184,6 +184,12 @@
   unchanged (both engines); no stricter follow-up threshold yet, as the log has no values to tune it on.
 - TTS: edge-tts en-GB-RyanNeural (first call 1.4 s cold, ~0.6-0.8 s warm; warmed at startup) -> miniaudio decode -> sounddevice;
   pyttsx3 fallback (David) for 60 s after an edge failure.
+- Jarvis's voice volume (2026-12-04): cfg `voice_volume` 0-100 (default 100), separate from the PC volume.
+  `voice/volume.py` (clamp, squared gain: 50 % = -12 dB); `Speaker.loudness` scales each 50 ms block in `_play_loop`,
+  so everything Jarvis plays (speech, beeps, Live replies, jumpscare sounds) follows it at once. Voice tools in
+  pc/media.py: get/set/change_jarvis_volume (step 15; "speak up", "your voice"; bare "volume"/"louder" stays the PC
+  volume). Settings > Voice slider applies live via hooks `set_voice_volume(p, done)` (release saves + beep) and
+  `voice_volume()` (`_poll_meter` and Save pick up voice changes). "speak up"/"your voice" skip auto-look.
 - Devices: WASAPI only, auto_convert; Stereo Mix / CABLE Output / loopback names filtered unless unlocked by name in cfg `allowed_virtual_mics` (user routes processed mic via VB-Cable; console `/mic N yes`, settings "Show virtual inputs"). **Every thread that opens a
   WASAPI stream must call devices.com_init() first** (else PaErrorCode -9999 WDM-KS error).
 - Mic lost -> wake paused, retry every 2 s (device re-scan max every 10 s); PTT then says the mic isn't connected

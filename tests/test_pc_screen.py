@@ -68,7 +68,8 @@ def test_auto_look_modes(monkeypatch):
 
 MUSIC_VOLUME = ["Turn music up 20%", "Turn the music up 35%.", "turn my music down 45%", "Turn up my music 10%",
                 "Turn it up about 35%", "Turn it down to 60.", "down 10%.", "change my music up.",
-                "Turn that back up to 25.", "music louder", "make it quieter", "set my music to 30"]
+                "Turn that back up to 25.", "music louder", "make it quieter", "set my music to 30",
+                "speak up", "turn your voice down", "your voice to 40%", "speak louder please"]
 
 
 def test_music_volume_words_skip_auto_look():
