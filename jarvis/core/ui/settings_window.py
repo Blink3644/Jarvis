@@ -28,7 +28,7 @@ import os
 import re
 import threading
 
-from .. import config, paths, providers, secrets
+from .. import config, paths, presets, providers, secrets
 from ..voice import volume
 from . import style
 from jarvis.pc.timers import parse_clock
@@ -75,7 +75,7 @@ PLACEHOLDER_PAGES = {"Minecraft"}       # not built yet: shown last and greyed o
 
 # One line under each page's title.
 PAGE_INFO = {
-    "General": "What Jarvis calls you, how it replies, extra features, and what happens at startup.",
+    "General": "Presets, what Jarvis calls you, how it replies, extra features, and what happens at startup.",
     "Look": "How the on-screen panel and this settings window look.",
     "Voice": "Your microphone and speaker, the wake word, push-to-talk and Jarvis's voice.",
     "AI": "Which AI services Jarvis uses, in what order, and how many free requests are left today.",
@@ -702,7 +702,7 @@ class SettingsWindow:
     def _show_help(self, key):
         self._dialog("What does this mean?", HELP_TEXTS[key])
 
-    def _dialog(self, title, text, buttons=("OK",)):
+    def _dialog(self, title, text, buttons=("OK",), entry=None):
         """A small window in the Jarvis look (instead of Windows' plain message box).
         Waits until it's closed and returns the clicked button's text (None if closed with the X)."""
         ctk = self.ctk
@@ -716,6 +716,11 @@ class SettingsWindow:
                      ).pack(fill="x", padx=16, pady=(14, 4))
         ctk.CTkLabel(card, text=text, anchor="w", justify="left", wraplength=420
                      ).pack(fill="x", padx=16, pady=(0, 16))
+        if entry is not None:                    # a text box (entry is its StringVar)
+            box = ctk.CTkEntry(card, textvariable=entry, width=300)
+            box.pack(fill="x", padx=16, pady=(0, 16))
+            box.bind("<Return>", lambda e: pick(buttons[0]))
+            top.after(120, box.focus_set)
         bar = ctk.CTkFrame(top, fg_color="transparent")
         bar.pack(fill="x", padx=12, pady=12)
 
@@ -868,6 +873,7 @@ class SettingsWindow:
     def _general(self, tab):
         c = self.cfg
         p = self._scroll(tab)
+        self._presets_section(p)
         s = self._section(p, "You and Jarvis")
         self._entry(s, "user_title", c["user_title"], "What Jarvis calls you (for example sir, or your name)", width=200)
         self._menu(s, "personality", PERSONALITY_LABELS, c["personality"], "Personality")
@@ -888,6 +894,166 @@ class SettingsWindow:
                     "Morning brief: say the Daily brief (weather, calendar) at this time each day")
         self._entry(s, "morning_brief_time", c.get("morning_brief_time", "08:00"),
                     "Morning brief time (for example 08:00)", width=80)
+
+    # ---- presets (Settings > General): fill in many settings at once; Save keeps them, Cancel undoes
+    def _presets_section(self, p):
+        ctk = self.ctk
+        s = self._section(p, "Presets")
+        self._label(s, "Change lots of settings in one click. Nothing is kept until you click Save.", color="gray60")
+        self._index("Preset", None)
+        self._preset_pick = None
+        self._preset_cards = {}
+        grid = ctk.CTkFrame(s, fg_color="transparent")
+        grid.pack(fill="x", padx=8, pady=(8, 0))
+        for col in range(3):
+            grid.grid_columnconfigure(col, weight=1, uniform="preset")
+        suggested = presets.suggest()
+        for i, pr in enumerate(presets.BUILT_IN):
+            self._preset_card(grid, pr, suggested == pr.id).grid(row=i // 3, column=i % 3, sticky="nsew",
+                                                                  padx=4, pady=4)
+        self.user_presets_row = ctk.CTkFrame(s, fg_color="transparent")
+        self.user_presets_row.pack(fill="x", padx=8, pady=(6, 0))
+        self._fill_user_presets()
+        self.preset_changes = ctk.CTkFrame(s, fg_color="transparent")
+        self.preset_changes.pack(fill="x", padx=8)
+
+    def _preset_card(self, parent, pr, suggested):
+        ctk = self.ctk
+        card = ctk.CTkFrame(parent, fg_color=style.INNER_BG, border_width=1, border_color=style.FIELD_BORDER,
+                            corner_radius=style.RADIUS + 2)
+        top = ctk.CTkFrame(card, fg_color="transparent")
+        top.pack(fill="x", padx=10, pady=(9, 0))
+        if suggested:                            # its own line, so it never crowds a long name
+            badge = ctk.CTkLabel(top, text=" Suggested for this PC ", fg_color=style.ACCENT,
+                                 text_color=style.BUTTON_TEXT, corner_radius=10, height=20,
+                                 font=style.font(ctk, 11, bold=True))
+            badge.pack(anchor="w", pady=(0, 4))
+            tip(badge, "Picked from this PC's graphics card, memory and processor.")
+        ctk.CTkLabel(top, text=pr.name, anchor="w", font=style.font(ctk, 14, bold=True)).pack(anchor="w")
+        ctk.CTkLabel(card, text=pr.about, anchor="nw", justify="left", wraplength=190, text_color=style.MUTED,
+                     font=style.font(ctk, style.HINT_SIZE)).pack(fill="x", padx=10, pady=(2, 0))
+        tag = ctk.CTkLabel(card, text=f" {pr.hardware} ", height=20, corner_radius=10,
+                           fg_color=style.FIELD_BG,
+                           text_color=style.WARNING if pr.gpu else style.MUTED, font=style.font(ctk, 11))
+        tag.pack(anchor="w", padx=10, pady=(6, 10))
+        self._index(f"{pr.name} preset", None)   # names only: descriptions would steal searches like "screenshot"
+        hint = f"{pr.about} {pr.hardware}." + (" " + HARDWARE_NOTES["stt_gpu"] if pr.gpu else "")
+        for w in (card, *card.winfo_children(), *top.winfo_children()):
+            w.bind("<Button-1>", lambda e, pr=pr: self._pick_preset(pr.id, pr.name, pr.settings))
+            try:
+                w.configure(cursor="hand2")
+            except Exception:
+                pass
+        tip(card, hint)
+        self._preset_cards[pr.id] = card
+        return card
+
+    def _fill_user_presets(self):
+        ctk, row = self.ctk, self.user_presets_row
+        for w in row.winfo_children():
+            w.destroy()
+        mine = presets.load_user()
+        ctk.CTkLabel(row, text="Your presets:", text_color=style.MUTED,
+                     font=style.font(ctk, style.HINT_SIZE)).pack(side="left", padx=(0, 6), pady=4)
+        for name, settings in mine.items():
+            pill = ctk.CTkFrame(row, fg_color="transparent")
+            pill.pack(side="left", padx=(0, 6), pady=4)
+            ctk.CTkButton(pill, text=name, width=40, height=28, corner_radius=14, **style.SECONDARY,
+                          command=lambda n=name, st=settings: self._pick_preset("user:" + n, n, st)
+                          ).pack(side="left")
+            b = ctk.CTkButton(pill, text="\u00d7", width=24, height=24, corner_radius=12, **style.SECONDARY,
+                              command=lambda n=name: self._delete_user_preset(n))
+            b.pack(side="left", padx=(2, 0))
+            tip(b, f'Delete the preset "{name}"')
+        b = ctk.CTkButton(row, text="+ Save as preset", height=28, corner_radius=14,
+                          **style.SECONDARY, command=self._save_user_preset)
+        b.pack(side="left", pady=4)
+        tip(b, "Save the current settings as your own preset. It keeps the settings presets cover (hearing, replies, screenshots, history, look...) under a name "
+               "you choose, so you can switch back in one click.")
+
+    def _preset_now(self) -> dict:
+        """The preset settings as the window shows them right now (not yet saved)."""
+        self._ensure_all()
+        labelled = {"reply_mode": REPLY_LABELS, "auto_look": AUTO_LOOK_LABELS, "history_mode": HISTORY_LABELS,
+                    "theme": THEME_LABELS}
+        now = {}
+        for k in presets.KEYS:
+            v = self.vars.get(k)
+            if v is None:
+                now[k] = self.cfg.get(k, config.DEFAULTS.get(k))
+            elif k in labelled:
+                now[k] = label_to_key(labelled[k], v.get())
+            else:
+                now[k] = v.get()
+        return now
+
+    def _preset_value_text(self, key, value):
+        labels = {"reply_mode": REPLY_LABELS, "auto_look": AUTO_LOOK_LABELS, "theme": THEME_LABELS,
+                  "history_mode": {"session": "Session only", "log": "Readable log", "remember": "Remember"}}
+        if key in labels:
+            return labels[key].get(value, str(value))
+        if isinstance(value, bool):
+            return "On" if value else "Off"
+        return str(value)
+
+    def _pick_preset(self, pid, name, settings):
+        """Fill the preset into the form (Save keeps it) and list what changed."""
+        ctk = self.ctk
+        changed = presets.changes(settings, self._preset_now())
+        labelled = {"reply_mode": REPLY_LABELS, "auto_look": AUTO_LOOK_LABELS, "history_mode": HISTORY_LABELS,
+                    "theme": THEME_LABELS}
+        for k, _old, new in changed:
+            v = self.vars.get(k)
+            if v is not None:
+                v.set(labelled[k].get(new, new) if k in labelled else new)
+        self._preset_pick = pid
+        for cid, card in self._preset_cards.items():
+            card.configure(border_width=2 if cid == pid else 1,
+                           border_color=style.ACCENT_TEXT if cid == pid else style.FIELD_BORDER)
+        box = self.preset_changes
+        for w in box.winfo_children():
+            w.destroy()
+        if not changed:
+            ctk.CTkLabel(box, text=f"You're already using the {name} settings.", anchor="w",
+                         text_color=style.MUTED).pack(fill="x", pady=(8, 2))
+            return
+        n = len(changed)
+        ctk.CTkLabel(box, text_color=style.ACCENT_TEXT, text=f"\u25cf  {name} changes {n} setting{'s' if n != 1 else ''} "
+                               f"(Save to keep, Cancel to undo):", anchor="w",
+                     font=style.font(ctk, bold=True)).pack(fill="x", pady=(10, 4))
+        for k, old, new in changed:
+            row = ctk.CTkFrame(box, fg_color="transparent")
+            row.pack(fill="x", pady=1)
+            ctk.CTkLabel(row, text=presets.NAMES[k], anchor="w").pack(side="left")
+            ctk.CTkLabel(row, text=self._preset_value_text(k, new), text_color=style.ACCENT_TEXT,
+                         font=style.font(ctk, bold=True)).pack(side="right")
+            ctk.CTkLabel(row, text=f"{self._preset_value_text(k, old)}  \u2192  ", text_color=style.MUTED
+                         ).pack(side="right")
+        if presets.needs_restart(changed):
+            self._label(box, "Restart Jarvis after saving for the hearing change to take effect.", color="gray60")
+
+    def _save_user_preset(self):
+        var = self.ctk.StringVar()
+        while True:
+            pick = self._dialog("Save as a preset", "Name for this preset (for example Streaming). It keeps how "
+                                "Jarvis hears, replies, takes screenshots, keeps history and looks.",
+                                buttons=("Save", "Cancel"), entry=var)
+            if pick != "Save":
+                return
+            name = presets.clean_name(var.get())
+            if name in presets.load_user() and not self._ask_yes("Replace preset?",
+                                                                 f'Replace your preset "{name}"?'):
+                continue
+            problem = presets.save_user(name, self._preset_now())
+            if not problem:
+                break
+            self._dialog("Save as a preset", problem)
+        self._fill_user_presets()
+
+    def _delete_user_preset(self, name):
+        if self._ask_yes("Delete preset?", f'Delete your preset "{name}"? Your settings stay as they are.'):
+            presets.delete_user(name)
+            self._fill_user_presets()
 
     def _look(self, tab):
         c = self.cfg

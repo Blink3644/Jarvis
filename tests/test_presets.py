@@ -92,3 +92,37 @@ def test_broken_presets_file_is_ignored(jarvis_home):
     assert presets.load_user() == {}
     (jarvis_home / "presets.json").write_text('{"A": {"theme": "minimal", "evil": 1}, "B": 5}', encoding="utf-8")
     assert presets.load_user() == {"A": {"theme": "minimal"}}
+
+
+def _texts(frame):
+    return [w.cget("text") for w in frame.winfo_children() if type(w).__name__ == "CTkLabel"]
+
+
+def test_window_preset_fills_form_and_lists_changes(monkeypatch):
+    from jarvis.core import secrets
+    monkeypatch.setattr(secrets, "get_api_key", lambda: None)
+    monkeypatch.setattr(presets, "suggest", lambda pc=None: "best")
+    presets.save_user("Streaming", {"reply_mode": "text"})
+    cfg = dict(config.DEFAULTS) | {"stt_gpu": True}
+    try:
+        win = sw.SettingsWindow(None, cfg, {"mic_level": lambda: 0.0}, hidden=True)
+    except Exception as e:  # no display / Tk problem
+        pytest.skip(f"Tk unavailable: {e}")
+    try:
+        assert set(win._preset_cards) == set(presets.BY_ID)
+        gaming = presets.BY_ID["gaming"]
+        win._pick_preset(gaming.id, gaming.name, gaming.settings)
+        form = win.collect_form()
+        built, errors = sw.build_cfg(cfg, form)
+        assert errors == []
+        assert built["reply_mode"] == "spoken" and built["stt_gpu"] is False and built["auto_look"] == "games"
+        assert built["personality"] == cfg["personality"]            # untouched
+        assert any("changes 2 settings" in t for t in _texts(win.preset_changes))
+        win._pick_preset(gaming.id, gaming.name, gaming.settings)   # again: nothing left to change
+        assert any("already using" in t for t in _texts(win.preset_changes))
+        assert win._preset_now()["reply_mode"] == "spoken"
+        win._pick_preset("user:Streaming", "Streaming", presets.load_user()["Streaming"])
+        assert win.collect_form()["reply_mode"] == "text"
+        assert any("search" not in t and "Preset" in t for _, t in win.search_index)
+    finally:
+        win.close()

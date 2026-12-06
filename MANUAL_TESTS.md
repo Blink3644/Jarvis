@@ -18,7 +18,7 @@ How to do a test:
 In this app: open Settings and click the "?" at the bottom left to see this list.
 
 ## 1. Settings window tour
-Added: 2026-12-03 (was tests 12, 14, 15, 17 and 22). Updated: 2026-12-04 (faster theme change, long text wraps; Jarvis's voice volume; pop-up stays put after a restart; pop-up size)
+Added: 2026-12-03 (was tests 12, 14, 15, 17 and 22). Updated: 2026-12-04 (faster theme change, long text wraps; Jarvis's voice volume; pop-up stays put after a restart; pop-up size). Updated: 2026-12-06 (presets)
 Time: about 15 minutes
 No graphics card needed.
 The self-check already opened every page in every theme and looked for text that's cut off. This test covers what it can't: how things look up close, and clicking.
@@ -37,10 +37,13 @@ The self-check already opened every page in every theme and looked for text that
 13. Look > "Look of this settings window": pick Tactical and click Save. Expected: within about a second the whole window switches to the new look in one go (you don't watch it redraw bit by bit), and it stays on the Look page. Then click through a few other pages. Expected: each one shows straight away in the new look.
 14. Click a "?" next to a setting. Expected: the box uses the Tactical colours too.
 15. Put the theme back to "Jarvis (standard)" and Save. Expected: the normal look is back.
-16. Extra: change the theme while on the Voice page and talking. Expected: after Save, the mic level bar still moves.
-17. Extra: AI page: add OpenAI, type in the Gemini key box, click "Move up" on OpenAI. Expected: what you typed is still there. Click Cancel.
-18. Extra: About > Check for updates, and if an update shows, click Update. Expected: a Yes / No box asks first. Click No.
-19. Extra: switch Windows between Light and Dark mode and open Settings. Expected: readable in both.
+16. General > Presets: click Gaming. Expected: the Gaming box gets a blue edge and a list under it shows what will change (for example "How Jarvis replies: Both → Spoken"). Click Cancel, open Settings again. Expected: nothing changed.
+17. Click Gaming again, then Save. Say "Hey Jarvis, what time is it?" Expected: Jarvis speaks the whole answer. Then click Default and Save, and ask a long question ("Hey Jarvis, explain how rainbows form"). Expected: Jarvis speaks a few sentences and shows the rest on screen.
+18. Click "+ Save as preset", type Test and press Enter. Expected: a "Test" button appears next to "Your presets". Click the × next to it and then Yes. Expected: it disappears. On a PC with a graphics card, one box says "Suggested for this PC" (needs the PC hardware check, otherwise no box says it).
+19. Extra: change the theme while on the Voice page and talking. Expected: after Save, the mic level bar still moves.
+20. Extra: AI page: add OpenAI, type in the Gemini key box, click "Move up" on OpenAI. Expected: what you typed is still there. Click Cancel.
+21. Extra: About > Check for updates, and if an update shows, click Update. Expected: a Yes / No box asks first. Click No.
+22. Extra: switch Windows between Light and Dark mode and open Settings. Expected: readable in both.
 
 ## 2. Calendar, ClickUp and reminders
 Added: 2026-12-03 (was tests 2, 3 and 5)

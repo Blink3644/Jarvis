@@ -53,7 +53,7 @@ NO_GPU = "No graphics card needed"
 BUILT_IN = (
     Preset("default", "Default", "Jarvis as it comes. Good on most PCs.", NO_GPU,
            {k: config.DEFAULTS[k] for k in KEYS}),
-    Preset("gaming", "Gaming", "Leaves the graphics card to your game. Spoken answers, screen stays clear.",
+    Preset("gaming", "Gaming", "Leaves the graphics card to your game, and speaks every answer in full.",
            NO_GPU, {"stt_gpu": False, "reply_mode": "spoken", "auto_look": "games"}),
     Preset("best", "Best quality", "Sharper hearing, run on your graphics card.",
            "Needs a graphics card", {"stt_gpu": True, "stt_model": "small.en", "reply_mode": "both"}, gpu=True),
