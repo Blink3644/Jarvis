@@ -124,6 +124,8 @@ class App:
         self.link_popup = None
         _link().on_link_request = self._link_requested
         self.panel_moving = False      # tray tick for "Move on-screen panel" (the panel applies it on its own thread)
+        from jarvis.core.voice.wake_train.kit import Trainer
+        self.wake_trainer = Trainer(on_done=self._wake_trained)   # "Make my own wake word"
 
     # ---------- lifecycle ----------
     def run(self):
@@ -141,6 +143,7 @@ class App:
         if self.va:
             self._chain_speaking()
         self._greet()
+        self.wake_trainer.resume()       # a wake word that was still being made when Jarvis closed
         threading.Thread(target=self._startup_update_check, name="update-check", daemon=True).start()
         from jarvis.core.secrets import get_api_key, get_provider_key, looks_like_key
         others = [p for p in self.cfg.get("providers") or [] if p.get("kind") != "gemini"
@@ -183,6 +186,8 @@ class App:
 
     def _shutdown(self):
         log.info("shutting down")
+        if getattr(self, "wake_trainer", None):
+            self._step("wake training", self.wake_trainer.close)
         if self.va:
             self._step("voice", self.va.stop, timeout=2.5)
         self._step("brain", self.brain.close)
@@ -367,7 +372,7 @@ class App:
         self.settings = SettingsWindow(self.overlay.root, self.cfg, self._hooks())
         self.settings.show()
 
-    def _swap_wake(self):
+    def _swap_wake(self, quiet=False):
         """Load the newly chosen wake word (a few seconds) and hand it to the voice loop."""
         from jarvis.core.voice import wakewords
         try:
@@ -380,8 +385,27 @@ class App:
         name = wakewords.nice_name(wakewords.DEFAULT if fell_back else self.cfg.get("wake_model") or "")
         if fell_back:
             self.va.ui.notice("That wake word couldn't be loaded, so I'm using \"Hey Jarvis\".")
-        else:
+        elif not quiet:
             self.va.ui.notice(f'Wake word is now "{name}".')
+
+    def _wake_trained(self, status):
+        """A wake word finished training (background thread): switch to it, or say what went wrong."""
+        from jarvis.core.voice import wakewords
+        if status.stage != "finished":
+            self.ui.notice(f'Making "{status.phrase.title()}" didn\'t work: {status.error}. Details are in the log.')
+            return
+        self.cfg["wake_model"] = status.model
+        try:
+            from jarvis.core import config as cfgmod
+            saved = cfgmod.load()
+            saved["wake_model"] = status.model
+            cfgmod.save(saved)
+        except Exception:
+            log.exception("could not save the new wake word")
+        name = wakewords.nice_name(status.model)
+        if self.va:
+            self._swap_wake(quiet=True)
+        self.ui.notice(f'"{name}" is ready and switched on. Switch back any time in Settings > Voice.')
 
     def _hooks(self):
         app = self
@@ -507,6 +531,24 @@ class App:
 
             def tool_names(self):
                 return [d["name"] for d in app.registry.declarations()]
+
+            # "Make my own wake word"
+            def wake_train_start(self, phrase, my_voice):
+                app.wake_trainer.start(phrase, my_voice)
+
+            def wake_train_status(self):
+                return app.wake_trainer.status
+
+            def wake_train_stop(self):
+                app.wake_trainer.stop()
+
+            def record_takes(self, fn):
+                """Send mic frames to fn and hold the wake word (fn=None stops). False if voice is off."""
+                if not app.va:
+                    return False
+                app.va.hold_wake = fn is not None
+                app.va.take_tap = fn
+                return True
 
         if self.va:
             from jarvis.core.voice.mic import level

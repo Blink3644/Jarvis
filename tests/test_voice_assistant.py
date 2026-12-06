@@ -324,3 +324,18 @@ def test_beep_and_pause_after_wake_do_not_lose_the_command():
         assert len(va.stt.seconds) == 1 and va.stt.seconds[0] > 2.0   # one turn, holding the command
     finally:
         va.stop()
+
+
+def test_recording_a_wake_phrase_holds_the_wake_word():
+    """'Say your wake phrase' gets every mic frame, and no wake word acts while it records."""
+    va, mic, sp, brain, ui = make([], [])
+    got = []
+    try:
+        va.hold_wake, va.take_tap = True, got.append
+        mic.feed(*HEY, *HEY, SIL)
+        assert wait_for(lambda: mic.q.empty())
+        time.sleep(0.1)
+        assert va.state == A.IDLE and "listen" not in ui.states
+        assert len(got) == 5
+    finally:
+        va.stop()
