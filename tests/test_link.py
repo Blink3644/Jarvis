@@ -163,6 +163,12 @@ def _make(tmp_path, name, ips=lambda: ({"127.0.0.1"}, "")):
 
 @pytest.fixture
 def pcs(tmp_path):
+    # Collect leftover Tk objects from earlier UI tests here, on the main thread (as test_voice_assistant does).
+    # Otherwise the garbage collector may run their __del__ inside a link's event-loop thread, where each Tcl
+    # call waits ~1 s for a Tk thread that no longer exists; on Windows CI that stalled a whole bulk test past
+    # its 30 s limit ("main thread is not in main loop" in the warnings of test_link).
+    import gc
+    gc.collect()
     a, b = _make(tmp_path, "Gaming"), _make(tmp_path, "Laptop")
     yield a, b
     a.stop()
