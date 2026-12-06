@@ -75,6 +75,11 @@ def _spotify_on(_cfg):
     return bool(spotify.get_refresh_token())
 
 
+def _local_brain_on(cfg):
+    from jarvis.core import local_brain
+    return local_brain.is_set_up(cfg)
+
+
 def _obs_on(_cfg):
     from jarvis.pc import obs_clip
     return bool(obs_clip.get_password())
@@ -116,6 +121,15 @@ FEATURES = [
             sets={"stt_gpu": True}, off={"stt_gpu": False},
             note="The first time downloads about 2 GB. Restart Jarvis after turning it on. Leave it off on a "
                  "laptop on battery, or if games stutter while you talk."),
+    Feature("local_brain", "Gaming", "Local backup brain", "keeps answering when you run out or go offline",
+            "Downloads a free AI that runs on this PC. I only use it when the online AIs run out of free "
+            "requests or the internet is down, so I never have to say \"I've hit my limit\".",
+            "gpu", "Hardware: best with a graphics card with 6 GB or more of video memory (NVIDIA, or AMD Radeon "
+                   "RX 6800 or newer). Without one it runs on the processor, slowly, and needs 8 GB of RAM.",
+            "I'll keep answering even when the online AIs run out.", settings_page="AI",
+            on_check=lambda c: _local_brain_on(c),
+            note="Click \"Set up local brain\" in Settings > AI. It shows how fast it will be on this PC first, "
+                 "then downloads 3-7 GB by itself."),
     Feature("clip_that", "Gaming", "\"Clip that\"", "save a replay in OBS by voice",
             "Say \"Jarvis, clip that\" to save the last stretch of gameplay as a video, using OBS's Replay "
             "Buffer. Needs OBS Studio with its WebSocket turned on.",

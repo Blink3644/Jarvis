@@ -179,6 +179,7 @@ def start_voice(cfg, brain, ui):
     if cfg.get("stt_gpu"):
         from .core.voice.gpu_stt import GpuTranscriber
         stt = GpuTranscriber(cpu=stt)      # CPU engine answers until the GPU is ready, and after any GPU error
+    registry.transcriber = stt             # listen_to_audio writes out PC audio with it (on this PC)
     va = VoiceAssistant(cfg, brain, registry, mic=Mic(cfg), wake=wake,
                         stt=stt, speaker=Speaker(cfg),
                         vad=Vad(3), ui=ui, ptt=ptt, sounds=SOUNDS,
