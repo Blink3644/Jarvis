@@ -56,14 +56,20 @@ def test_suggest(pc, want):
 
 
 def test_suggest_without_hardware_check_is_none(monkeypatch):
-    import builtins
-    real = builtins.__import__
+    # The PC check (jarvis.core.hardware) is optional: if it can't be imported, there's no suggestion.
+    import sys
+    import jarvis.core as core
+    monkeypatch.delattr(core, "hardware", raising=False)
+    monkeypatch.setitem(sys.modules, "jarvis.core.hardware", None)
+    assert presets.suggest() is None
 
-    def fake(name, *a, **k):
-        if name == "hardware" or name.endswith(".hardware"):
-            raise ImportError
-        return real(name, *a, **k)
-    monkeypatch.setattr(builtins, "__import__", fake)
+
+def test_suggest_is_none_when_hardware_check_fails(monkeypatch):
+    from jarvis.core import hardware
+
+    def broken():
+        raise OSError("no WMI")
+    monkeypatch.setattr(hardware, "this_pc", broken)
     assert presets.suggest() is None
 
 
