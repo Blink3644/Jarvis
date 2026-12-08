@@ -83,6 +83,8 @@ class VoiceAssistant:
         self.mic_retry_at = 0.0
         self.muted = False                 # tray "Mute mic": ignore the mic completely
         self.tap = None                    # optional fn(frame) for a level meter
+        self.hold_wake = False             # "Say your wake phrase" is recording: don't act on the wake word
+        self.take_tap = None               # fn(frame) for that recording
         self.wake_test_until = 0.0         # "Test wake word": report scores instead of acting
         self.wake_test_best = 0.0
         self.gate = wakegate.WakeGate()    # the score must stay high a few frames in a row
@@ -165,6 +167,12 @@ class VoiceAssistant:
                 self.tap(frame)
             except Exception:
                 self.tap = None
+        if self.take_tap:
+            try:
+                self.take_tap(frame)
+            except Exception:
+                log.exception("wake phrase recording failed")
+                self.take_tap, self.hold_wake = None, False
         st = self.state
         if st == IDLE:
             self._idle_frame(frame)
@@ -254,7 +262,8 @@ class VoiceAssistant:
             self.wake_reset_pending = False
             self._reset_wake()
         testing = self.clock() < self.wake_test_until
-        if not testing and (not self.cfg.get("wake_enabled", True) or self.clock() < self.wake_resume_at):
+        if not testing and (self.hold_wake or not self.cfg.get("wake_enabled", True)
+                            or self.clock() < self.wake_resume_at):
             self.gate.reset()             # a run of high scores must be unbroken frames
             return
         score = self.wake.score(frame)

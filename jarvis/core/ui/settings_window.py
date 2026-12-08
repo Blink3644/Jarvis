@@ -1415,8 +1415,26 @@ class SettingsWindow:
         self.wake_var = self._var("wake_model", self.wake_choices[current])
         self.wake_menu = self._field(p, "Wake word (click Save after changing it)", lambda r: ctk.CTkOptionMenu(
             r, variable=self.wake_var, values=list(self.wake_choices.values()), width=260), hover=HOVER["wake_model"])
-        ctk.CTkButton(p, text="Train a custom wake word (advanced)...", width=260, **style.SECONDARY,
-                      command=self._train_guide).pack(anchor="w", padx=8, pady=(2, 4))
+        row = ctk.CTkFrame(p, fg_color="transparent")
+        row.pack(anchor="w", padx=8, pady=(2, 4))
+        ctk.CTkButton(row, text="Make my own wake word...", width=260, command=self._make_wake).pack(side="left")
+        ctk.CTkButton(row, text="Import or remove...", width=140, **style.SECONDARY,
+                      command=self._train_guide).pack(side="left", padx=(8, 0))
+
+    def _make_wake(self):
+        from .wake_maker import WakeMaker
+        if getattr(self, "wake_maker", None) is not None:
+            try:
+                if self.wake_maker.top.winfo_exists():
+                    return self.wake_maker.top.lift()
+            except Exception:
+                pass
+        self.wake_maker = WakeMaker(self.ctk, self.win, self.h, on_finished=self._wake_made)
+
+    def _wake_made(self, name):
+        """The new wake word is already saved and switched on: show it, so a later Save keeps it."""
+        self.cfg["wake_model"] = name
+        self._refresh_wake_menu(select=name)
 
     def _refresh_wake_menu(self, select=None):
         from ..voice import wakewords
@@ -1428,16 +1446,16 @@ class SettingsWindow:
             self.wake_var.set(self.wake_choices[wakewords.DEFAULT])
 
     def _train_guide(self):
-        """A small window that walks through training on Google Colab and importing the result."""
+        """Import a wake word trained elsewhere (openWakeWord's Google Colab page), or remove one."""
         from ..voice import wakewords
         ctk = self.ctk
         top = ctk.CTkToplevel(self.win)
-        top.title("Train a custom wake word")
+        top.title("Import or remove a wake word")
         top.geometry("620x560")
         top.transient(self.win)
         box = ctk.CTkScrollableFrame(top, fg_color=style.CARD_BG)
         box.pack(fill="both", expand=True, padx=12, pady=12)
-        ctk.CTkLabel(box, text="Train your own wake word", anchor="w",
+        ctk.CTkLabel(box, text="Import or remove a wake word", anchor="w",
                      font=style.font(ctk, 18, bold=True)).pack(fill="x", padx=8, pady=(8, 2))
         for line in wakewords.TRAINING_STEPS:
             self._label(box, line, wrap=560)

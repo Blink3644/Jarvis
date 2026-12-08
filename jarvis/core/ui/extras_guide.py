@@ -167,13 +167,13 @@ FEATURES = [
             "A more natural, real-time conversation.", sets={"live_mode": True}, off={"live_mode": False},
             note="Needs a Google Gemini key. Experimental: it may cut out with speakers (use headphones)."),
     Feature("custom_wake_word", "Advanced", "Custom wake word", "wake me with your own phrase",
-            "Train your own wake phrase instead of \"Hey Jarvis\". Training runs in a free online notebook "
-            "and takes up to an hour.",
-            "any", "Hardware: training runs online (free Google Colab), so your PC needs no graphics card. "
-                   "Using it runs on the processor.",
+            "Make your own wake phrase instead of \"Hey Jarvis\". Type it, say it 20 times, and I train it on "
+            "this PC by myself and switch to it when it's ready.",
+            "any", "Hardware: trains on the processor (no graphics card needed), about 1 to 2 hours. "
+                   "The first time it downloads about 20 GB.",
             "Wake me with a phrase of your own.", settings_page="Voice",
             on_check=lambda c: (c.get("wake_model") or "hey_jarvis") != "hey_jarvis",
-            note="Training is started from Settings > Voice. I'll open it for you after you click Save."),
+            note="Click \"Make my own wake word...\" in Settings > Voice. I'll open it for you after you click Save."),
     Feature("jamaican_voice", "Advanced", "Jamaican voice", "light Patois, with a Jamaican voice",
             "Switches my personality to Jamaican (light Patois on screen) and my voice to Meta's Jamaican "
             "voice, which runs on this PC.",

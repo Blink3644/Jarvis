@@ -1,10 +1,11 @@
 """Custom wake words (Stage A4): import trained openWakeWord models and pick which one to use.
 
-How training works (checked 2026-11-17 against github.com/dscripka/openWakeWord, v0.6.0):
+Training: Settings > Voice > "Make my own wake word..." trains on this PC by itself (voice/wake_train/).
+Models trained elsewhere can still be imported ("Import or remove..."), for example from Colab (checked 2026-11-17
+against github.com/dscripka/openWakeWord, v0.6.0):
 - openWakeWord's own Google Colab notebook trains a model from typed text (no recordings needed).
   It runs in the browser on Google's free T4 GPU, takes under an hour, and saves
   `my_custom_model/<name>.onnx` (plus a .tflite we don't use; ONNX is what works on Windows).
-- The full training notebook only runs on Linux, so on Windows the Colab notebook is the way.
 
 cfg["wake_model"] is "hey_jarvis" (built in) or the file name of a model in %APPDATA%/Jarvis/wakewords/.
 """

@@ -124,12 +124,16 @@ A free Gemini key may have no Live quota. If Jarvis says that in step 3, that's 
 12. Start a game, play for a minute, then switch the services above back on and Save. Expected: the game runs as smoothly as before (the brain unloads a minute after its last answer). Extra: run the self-check. Expected: "Local backup brain: Working" with a time per answer.
 13. Screen & audio: check "Write out speech on this PC" is on. Play a video where someone talks, and say "Hey Jarvis, listen for 10 seconds, what did they say?" Expected: a correct summary of what was said. Then play a song and say "Hey Jarvis, what song is this?" Expected: it still names the song (that one goes to Gemini).
 
-## 6. Custom wake word (optional)
-Added: 2026-11-17
-Time: about an hour
-You need a Google account for the free online notebook. No graphics card needed on your PC.
-1. Settings > Voice: click "Train a custom wake word (advanced)..." and follow the steps. Expected: your word appears in the "Wake word" list.
-2. Pick it and Save. Expected: your word wakes Jarvis and "Hey Jarvis" doesn't. Set it back to "Hey Jarvis" afterwards.
+## 6. Make my own wake word (optional)
+Added: 2026-12-06
+Time: about 5 minutes of your time; the PC then works on its own for 1 to 2 hours (longer the first time: it downloads about 20 GB)
+Needs a microphone and about 30 GB free on the C: drive. No graphics card needed.
+1. Settings > Voice: click "Make my own wake word...". Type "hey computer", leave "Record my voice too" ticked and click Start. Expected: it asks you to say your wake phrase.
+2. Say "hey computer" normally, pausing after each one. Expected: a dot lights up each time, and after 20 it moves on by itself. Jarvis doesn't wake up while you do this.
+3. Click Close and keep using the PC (play a game if you like). Expected: no windows pop up, and the game doesn't slow down noticeably.
+4. Extra: quit Jarvis from the tray halfway and start it again. Expected: opening the window again shows it carrying on.
+5. When Jarvis says "Hey Computer" is ready, say "Hey computer, what time is it?". Expected: it answers. "Hey Jarvis" no longer wakes it.
+6. Say a few sound-alikes ("hey commuter", "my computer", "hey Cameron"). Expected: it doesn't wake up, or rarely. Set it back to "Hey Jarvis" in Settings > Voice afterwards if you want.
 
 ## 7. Wake word: fewer mistakes, no lost commands
 Added: 2026-12-04
