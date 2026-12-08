@@ -164,6 +164,7 @@ def to_openai(system: str, contents: list) -> list[dict]:
 class OpenAIAdapter:
     def __init__(self, entry: dict):
         self.base = (entry.get("base_url") or "").rstrip("/")
+        self.entry = entry
 
     def _headers(self, key):
         return {"Authorization": f"Bearer {key}"} if key else {}
@@ -174,7 +175,21 @@ class OpenAIAdapter:
             body["tools"] = [{"type": "function", "function": {
                 "name": t["name"], "description": t.get("description", ""),
                 "parameters": _schema(t.get("parameters_json_schema"))}} for t in tools]
-        data = _http(self.base + "/chat/completions", self._headers(key), body, timeout)
+        if self.entry.get("reasoning_effort"):     # local brain: "none" = no thinking, a quicker answer
+            body["reasoning_effort"] = self.entry["reasoning_effort"]
+        try:
+            try:
+                data = _http(self.base + "/chat/completions", self._headers(key), body, timeout)
+            except ConnectionError:
+                if not self.entry.get("local_brain"):
+                    raise
+                from . import local_brain          # Ollama was closed: start it again and ask once more
+                local_brain.start()
+                data = _http(self.base + "/chat/completions", self._headers(key), body, timeout)
+        finally:
+            if self.entry.get("local_brain"):      # give a game its video memory back after a quiet minute
+                from . import local_brain
+                local_brain.schedule_unload(self.base, model)
         u = data.get("usage") or {}
         if u:   # cached = reused from the provider's prompt cache (Groq: free of its per-minute limit)
             log.info("%s tokens: prompt %s (cached %s), reply %s", model, u.get("prompt_tokens"),

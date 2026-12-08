@@ -107,9 +107,10 @@ Run the self-check on both PCs at the end: "Linked PCs" should be green.
 19. Extra: on PC A, open a game in borderless or windowed mode, then click Link on PC B. Expected: the box shows on top of the game, and typing the code works without leaving the game.
 20. Extra: on PC A, click "Change name", type a new name and click "Save name". Expected: within a minute, PC B lists PC A by the new name (only while they're not linked yet; once linked, PC B keeps the name it saved).
 
-## 5. Other AI services and Live voice mode
-Added: 2026-12-03 (was tests 4 and 11)
-Time: about 10 minutes
+## 5. Other AI services, local backup brain and Live voice mode
+Added: 2026-12-03 (was tests 4 and 11). Updated: 2026-12-06 (local backup brain, writing out PC audio on this PC)
+Time: about 10 minutes, plus about 20 minutes for the local brain's download (you can use your PC meanwhile)
+Hardware for steps 8 to 12: best with a graphics card with 6 GB or more of video memory. Without one, the local brain runs on the processor, slowly. Step 13 works on any PC.
 Steps 1 and 2 need an OpenAI or Anthropic key (Groq is already confirmed). The self-check already tests every key you've added.
 A free Gemini key may have no Live quota. If Jarvis says that in step 3, that's fine: check that it still answers the normal way.
 1. Settings > AI: add the service, paste the key, move it to the top, and Save. Say "Hey Jarvis, what's the capital of Japan?" Expected: a correct answer.
@@ -119,6 +120,12 @@ A free Gemini key may have no Live quota. If Jarvis says that in step 3, that's 
 5. Extra: in Live mode, ask a follow-up without "Hey Jarvis". Expected: it answers.
 6. Extra: in Live mode, say "Set a timer for one minute." Expected: it goes off after a minute.
 7. Extra: stay quiet for 20 seconds in Live mode. Expected: "Hey Jarvis" is needed again.
+8. Settings > AI > "Local backup brain": read the grey line under the heading. Expected: it names your graphics card (or says it will use the processor) and gives a time per answer. Write that time down.
+9. Click "Set up local brain". Expected: no windows pop up; the line next to the button shows the steps and a bar fills while it downloads (3-7 GB). At the end it says "Ready" and "Local brain (this PC)" is at the bottom of your list, switched on. The grey line now starts "Measured on this PC". You didn't have to click Save.
+10. Switch off every service above the local brain and Save. Say "Hey Jarvis, what's the capital of Japan?" Expected: "Switching to Local brain (this PC) for a bit", then a correct answer in about the time the grey line says (the first one after a break takes a few seconds longer).
+11. Say "Hey Jarvis, set a timer for one minute." Expected: the timer is set and goes off. Then say "Hey Jarvis, look at my screen, what do you see?" Expected: a rough description of the screen.
+12. Start a game, play for a minute, then switch the services above back on and Save. Expected: the game runs as smoothly as before (the brain unloads a minute after its last answer). Extra: run the self-check. Expected: "Local backup brain: Working" with a time per answer.
+13. Screen & audio: check "Write out speech on this PC" is on. Play a video where someone talks, and say "Hey Jarvis, listen for 10 seconds, what did they say?" Expected: a correct summary of what was said. Then play a song and say "Hey Jarvis, what song is this?" Expected: it still names the song (that one goes to Gemini).
 
 ## 6. Custom wake word (optional)
 Added: 2026-11-17
@@ -126,3 +133,14 @@ Time: about an hour
 You need a Google account for the free online notebook. No graphics card needed on your PC.
 1. Settings > Voice: click "Train a custom wake word (advanced)..." and follow the steps. Expected: your word appears in the "Wake word" list.
 2. Pick it and Save. Expected: your word wakes Jarvis and "Hey Jarvis" doesn't. Set it back to "Hey Jarvis" afterwards.
+
+## 7. Wake word: fewer mistakes, no lost commands
+Added: 2026-12-04
+Time: about 15 minutes (step 5 while you play)
+Needs a microphone. No graphics card needed. Best done on a PC where Jarvis has been waking up by mistake.
+1. Settings > Voice: click "Test wake word" and say "Hey Jarvis" in your normal voice. Expected: "Wake word heard".
+2. Say "Hey Jarvis", wait for the beep, count "one" in your head, then say "What time is it?". Expected: Jarvis tells you the time (before, it sometimes lost the question and said nothing).
+3. Say "Hey Jarvis, what time is it?" in one breath, without waiting for the beep. Expected: Jarvis tells you the time.
+4. Say "Hey Travis" and "Hey Charles" a few times. Expected: Jarvis doesn't wake up, or rarely.
+5. Play a game or talk on Discord for about 30 minutes with the wake word on. Expected: Jarvis pops up by mistake less than before. If it still pops up, right after it happens use Send feedback (tray menu), tick "Include the last lines of the log" and say "woke up by mistake".
+6. Extra: move the wake word sensitivity slider all the way left, Save, and repeat step 1. Expected: it still wakes when you say it clearly.

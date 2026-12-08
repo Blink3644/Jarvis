@@ -28,7 +28,7 @@ import os
 import re
 import threading
 
-from .. import config, paths, presets, providers, secrets
+from .. import config, hardware, local_brain, paths, presets, providers, secrets
 from ..voice import volume
 from . import style
 from jarvis.pc.timers import parse_clock
@@ -167,6 +167,12 @@ HOVER = {
     "home_city": "Used when you ask about the weather without naming a place.",
     "listen_default_s": "How long Jarvis records PC audio when you say \"listen to this\" without a length.",
     "listen_max_s": "The longest Jarvis will ever record PC audio in one go (at most 120 seconds).",
+    "listen_local": "For \"what did they just say?\" Jarvis writes out the speech on this PC and sends only the "
+                    "words, so any AI service can answer and it saves your free Gemini requests. Questions about "
+                    "the sound itself (\"what song is this?\") still send the recording to Gemini.",
+    "local_brain": "Downloads a free AI that runs on this PC, puts it last in your list, and times one answer. "
+                   "Jarvis only uses it when the services above it run out or the internet is down, and unloads "
+                   "it after a quiet minute so games get their video memory back.",
     "calendar_enabled": "Lets Jarvis read and add events on your Google Calendar after you connect it below.",
     "calendar_headsup": "Jarvis says \"Heads up\" a few minutes before each calendar event.",
     "calendar_headsup_minutes": "How many minutes before an event the heads-up comes.",
@@ -209,6 +215,11 @@ HARDWARE_NOTES = {
     "ollama": "Hardware: Ollama runs the AI on this PC, so it needs a strong PC. Best with a graphics card "
               "with 8 GB or more of video memory: an NVIDIA card, or an AMD Radeon card that Ollama "
               "supports (ollama.com lists which). Without one it runs on the processor and is very slow.",
+    "local_brain": "Hardware: runs on this PC. Fast with a graphics card with 6 GB or more of video memory "
+                   "(NVIDIA, or AMD Radeon RX 6800 or newer; other cards may work). Without one it runs on the "
+                   "processor, much more slowly, and needs 8 GB of RAM or more.",
+    "listen_local": "Hardware: any PC. Uses your graphics card if \"Use graphics card for speech\" is on "
+                    "(AMD, Intel or NVIDIA), otherwise the processor.",
     "providers": "Hardware: online providers run on the company's own computers, so any PC works. The "
                  "exceptions are Ollama (local), and an \"Other\" address on your own PC: those run the AI on "
                  "this PC and need a strong graphics card.",
@@ -230,6 +241,8 @@ HARDWARE_SUMMARY = [
                                                  "free video memory."),
     ("Ollama (local) on the AI page", "A strong graphics card (NVIDIA, or an AMD Radeon card Ollama "
                                                "supports) with 8 GB+ video memory."),
+    ("Local backup brain (AI page)", "Best with a graphics card with 6 GB+ video memory; works on the "
+                                     "processor with 8 GB+ RAM, slowly."),
     ("OBS clips (Integrations page)", "Any PC; a graphics card's video encoder makes it lighter on games."),
 ]
 
@@ -371,7 +384,7 @@ def build_cfg(base: dict, form: dict) -> tuple[dict, list[str]]:
             cfg["live_idle_seconds"] = v
     for k in ("wake_enabled", "ptt_enabled", "stop_word_enabled", "start_with_windows", "minimize_to_tray",
               "live_mode", "smart_tools",
-              "keep_debug_clips", "stt_gpu", "learn_about_me", "morning_brief", "calendar_headsup",
+              "keep_debug_clips", "stt_gpu", "listen_local", "learn_about_me", "morning_brief", "calendar_headsup",
               "calendar_enabled", "clickup_enabled", "clickup_headsup", "link_enabled"):
         if k in f:
             cfg[k] = bool(f[k])
@@ -1121,6 +1134,10 @@ class SettingsWindow:
         self._entry(s, "listen_default_s", c["listen_default_s"], "Listening to PC audio: default seconds", width=80)
         self._entry(s, "listen_max_s", c["listen_max_s"], "Listening to PC audio: longest allowed seconds", width=80)
         self._hw(s, "listen")
+        self._check(s, "listen_local", c.get("listen_local", True), "Write out speech on this PC")
+        self._label(s, hardware.listen_estimate_text(hardware.this_pc(), c, hardware.measured("listen")),
+                    color="gray60")
+        self._hw(s, "listen_local")
 
     # ---------- AI page: every AI service in one list (Gemini's key and models are on its own card) ----------
     def _ai(self, tab):
@@ -1150,6 +1167,7 @@ class SettingsWindow:
         ctk.CTkButton(add, text="Add provider", width=110,
                       command=lambda: self._prov_add(names[self.prov_add_var.get()])).pack(side="left", padx=8)
         self._index("Add provider", None)
+        self._local_brain_section(p)
         s = self._section(p, "Today's free requests")
         self._label(s, "Limits can be edited, because Google changes them.", color="gray60")
         self.usage_frame = ctk.CTkFrame(s, fg_color="transparent")
@@ -1158,6 +1176,77 @@ class SettingsWindow:
         s = self._section(p, "Smart tools")
         self._check(s, "smart_tools", c.get("smart_tools", True),
                     "Smart tools: send the AI only the skills that fit each question", help="smart_tools")
+
+    def _local_brain_section(self, p):
+        """One button: install Ollama, download the model that fits this PC, add it last in the list, time it."""
+        ctk = self.ctk
+        s = self._section(p, "Local backup brain")
+        self._label(s, "A free AI on this PC, used only when the services above run out or the internet is down.",
+                    wrap=660)
+        self.brain_est = self._label(s, hardware.brain_estimate_text(hardware.this_pc(), hardware.measured("brain")),
+                                     color="gray60")
+        self._hw(s, "local_brain")
+        r = ctk.CTkFrame(s, fg_color="transparent")
+        r.pack(fill="x", padx=8, pady=(6, 0))
+        done = local_brain.is_set_up(self.cfg)
+        self.brain_btn = ctk.CTkButton(r, text="Set up again" if done else "Set up local brain", width=150,
+                                       command=self._setup_local_brain)
+        self.brain_btn.pack(side="left")
+        tip(self.brain_btn, HOVER["local_brain"])
+        self._index("Set up local brain", self.brain_btn)
+        self.brain_status = ctk.CTkLabel(r, text="Ready: it's in your list above." if done else "",
+                                         anchor="w", justify="left", wraplength=440)
+        self.brain_status.pack(side="left", padx=10, fill="x", expand=True)
+        self.brain_bar = ctk.CTkProgressBar(s, height=8)
+        self.brain_bar.set(0)
+
+    def _setup_local_brain(self):
+        self.brain_btn.configure(state="disabled")
+
+        def ui(fn):
+            try:
+                self.win.after(0, fn)
+            except Exception:
+                pass
+
+        def progress(text, frac):
+            def show():
+                self.brain_status.configure(text=text)
+                if frac is not None:
+                    if not self.brain_bar.winfo_ismapped():
+                        self.brain_bar.pack(fill="x", padx=16, pady=(6, 4))
+                    self.brain_bar.set(frac)
+            ui(show)
+
+        def work():
+            try:
+                m = local_brain.setup(progress)
+            except local_brain.SetupError as e:
+                msg = str(e)
+            except Exception:
+                log.exception("local brain setup failed")
+                msg = "Setting up the local brain failed. The details are in the log."
+            else:
+                ui(lambda: self._local_brain_ready(m))
+                return
+            ui(lambda: (self.brain_status.configure(text=msg), self.brain_btn.configure(state="normal"),
+                        self.brain_bar.pack_forget()))
+        threading.Thread(target=work, daemon=True, name="local-brain-setup").start()
+
+    def _local_brain_ready(self, measured):
+        """Saved straight away (no extra Save click): the list on screen and the saved settings both get it."""
+        self._prov_sync()
+        self.prov_list = local_brain.with_local_brain(self.prov_list)
+        self._prov_draw()
+        cfg = copy.deepcopy(self.cfg)
+        cfg["providers"] = local_brain.with_local_brain(cfg.get("providers") or [dict(providers.GEMINI_ENTRY)])
+        config.save(cfg)
+        self.cfg = cfg
+        self.h.call("apply", cfg)
+        self.brain_bar.pack_forget()
+        self.brain_btn.configure(state="normal", text="Set up again")
+        self.brain_est.configure(text=hardware.brain_estimate_text(hardware.this_pc(), measured))
+        self.brain_status.configure(text="Ready: it's at the bottom of your list above.")
 
     def _gemini_card(self, box):
         """Gemini's key and models, on its card in the list (redrawn when the list moves)."""

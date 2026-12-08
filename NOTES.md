@@ -26,7 +26,7 @@
 
 ## Hardware notes in Settings (2026-12-01) — `HARDWARE_NOTES` / `HARDWARE_SUMMARY` in `jarvis/core/ui/settings_window.py`
 - Owner's rule: any option that needs specific hardware (AMD/NVIDIA/any graphics card) says so next to the setting. A new option that needs hardware adds a key to `HARDWARE_NOTES` and calls `self._hw(page, key)` under it; add a row to `HARDWARE_SUMMARY` (About page) too.
-- Audit result: only two options need a graphics card: "Use graphics card for speech" (DirectML: any DirectX 12 card, AMD/Intel/NVIDIA, ~2 GB VRAM, no CUDA) and the Ollama (local) provider (strong GPU, NVIDIA or Ollama-supported AMD Radeon). OBS clips use the GPU encoder if OBS is set to it. Everything else (faster-whisper on CPU int8, openWakeWord ONNX on CPU, overlay, screenshots, PC-audio loopback, cloud AI and Live mode) runs on any PC, and the notes say so.
+- Audit result: options that want a graphics card: "Use graphics card for speech" (DirectML: any DirectX 12 card, AMD/Intel/NVIDIA, ~2 GB VRAM, no CUDA), the Ollama (local) provider and the "Local backup brain" (6 GB+ VRAM; CPU fallback, slow). "Write out speech on this PC" uses the card only if GPU speech is on. OBS clips use the GPU encoder if OBS is set to it. Everything else (faster-whisper on CPU int8, openWakeWord ONNX on CPU, overlay, screenshots, PC-audio loopback, cloud AI and Live mode) runs on any PC, and the notes say so.
 - The lines are grey and searchable ("graphics", "GPU", "DirectX" find them). The Jamaican voice option carries its own note in that feature's branch.
 
 ## Look of the menus (2026-12-01) — `jarvis/core/ui/style.py`
@@ -182,7 +182,25 @@
 
 ## Stage A2 (voice) — `jarvis/core/voice/`
 - assistant.py state machine: idle(wake) / listen / ptt / busy(think+speak, listens only for "stop") / followup / mic_lost.
-- Wake: openwakeword 0.6.0 `hey_jarvis`, ONNX. threshold = 1 - wake_sensitivity. Paused while speaker busy + 0.5 s.
+- Wake: openwakeword 0.6.0 `hey_jarvis`, ONNX. Paused while speaker busy + 0.5 s. Rules in `voice/wakegate.py`
+  (pure, tested): threshold = 1 - wake_sensitivity, and the score must stay over it for `patience` frames in a row
+  (2; 3 when the slider is at 0.2 or lower). Log: "wake word (score X held N frames, needs Y)".
+- Wake word tuning (2026-12-04): measured with the real model on Kokoro TTS clips (8 voices x 3 commands, said in one
+  breath and with a 1 s pause; 12 near-miss sentences like "Hey Travis", "Hey Charles", "Hey Javier"; white/brown
+  noise, chords, gunshot and keyboard noise, alone and mixed in). Real "Hey Jarvis": 5-8 frames over 0.5 in a row.
+  Near-misses: "Hey Charles" one frame at 0.91, "Hey Travis" 3 frames up to 0.97; noise alone never over 0.25.
+  So a threshold can't stop one-frame spikes on speech (why friends still got false wakes at the lowest
+  sensitivity); 2 frames in a row removed them with no extra misses (clean or noisy), 3 at the strict end also
+  removed "Hey Travis". Tried and rejected: openWakeWord's Silero VAD gate (`vad_threshold=0.5`): no fewer false
+  wakes here and 15-20 more misses in noise. Not tried: a per-user verifier model (openWakeWord
+  `custom_verifier_models`), the next step if false wakes remain.
+- Cut-off fix (2026-12-04): after a wake the endpointer ignores speech that starts and stops in its first 480 ms
+  (`WAKE_SETTLE_MS`, `EndpointSettings.ignore_ms`). The listen beep (140 ms) picked up by the mic, plus the end of
+  a drawn-out "Jarvis", counted as the command starting, so "Hey Jarvis ... (pause) ... what time is it" ended in
+  the pause and the command was lost (6 of 24 clips with the beep audible; 0 of 24 after). Speech still going at
+  480 ms counts (one-breath commands), and if speech only happened inside the window the turn is handed over at the
+  5 s start timeout instead of dropped. Simulation: the real VoiceAssistant with real wake model + webrtcvad,
+  fake mic/STT (scratch only; HF is blocked in cloud sessions, so Whisper wasn't run).
 - STT: faster-whisper `base.en` local CPU int8 (free, no quota, ~0.4 s); models in %APPDATA%/Jarvis/models/whisper. Hint words -> `hotwords`.
 - VAD: webrtcvad mode 3, 20 ms frames; endpoint.py (pure, tested). Follow-up needs 300 ms clear speech.
 - Follow-up noise filter: `text.looks_like_noise` drops follow-up transcripts with no real words (music bleed on a
@@ -341,6 +359,26 @@
 - How clips were made: the model is too big to copy to the cloud, so short scripts ran on the owner's PC in
   `dist\voice_research\` (gitignored), importing `jamaican.py` unchanged. Each clip = options 1-3, with 1-3
   beeps before each option.
+
+## Local backup brain and PC audio written out locally (2026-12-06) — `jarvis/core/hardware.py`, `jarvis/core/local_brain.py`, `tests/test_local_brain.py`
+- `hardware.py`: graphics cards + video memory from the display-class registry key (`HardwareInformation.qwMemorySize`;
+  Win32_VideoController.AdapterRAM caps at 4 GB), RAM (psutil), threads. `Gpu.discrete` filters built-in chips.
+  Rough per-PC estimates (rules of thumb in the file: bandwidth ~45 GB/s per GB of VRAM, capped 1000; 2,000 prompt +
+  60 reply tokens per answer). Real numbers go to `%APPDATA%/Jarvis/perf.json` ("brain" from setup/self-check,
+  "listen" from each real use) and replace the guess; the text then says "Measured on this PC".
+- Model per PC (`plan_brain`): VRAM >= 10 GB qwen3.5:9b (6.6 GB), >= 6 GB qwen3.5:4b, else CPU: 4b with 16 GB RAM, 2b
+  with 8 GB, none below. Qwen 3.5 has tools + vision, so the entry has `images: True` (in-game auto-look works).
+- `local_brain.setup`: winget `Ollama.Ollama` (fallback: OllamaSetup.exe /VERYSILENT; per user, no admin) -> `ollama
+  serve` -> /api/pull -> /api/create `jarvis-local` with num_ctx 12288 (Ollama gives 4k under 24 GB VRAM, too small
+  for the skills list) -> timed /api/generate (think false) -> unload. Settings > AI "Set up local brain" runs it in
+  a thread and saves the provider list itself (no Save click). Entry flags: `local_brain`, `reasoning_effort: "none"`
+  (sent on /v1), `timeout_s: 120` (brain uses it). OpenAIAdapter unloads the model 60 s after its last answer
+  (keep_alive 0) so games get their VRAM back, and restarts Ollama once if the connection is refused.
+- Self-check "Local backup brain" asks one question and saves the measured speed. Extras guide has the feature too.
+- listen_to_audio (`listen_local`, default on): writes out the recording with `registry.transcriber` (GPU Whisper if
+  stt_gpu, else faster-whisper), 28 s chunks. Speech questions send only the words (wrap_data), so any provider can
+  answer; sound questions (`wants_sound`: song, music, noise, identify...) and no-speech clips still attach the WAV.
+- NOT verified on a real PC: the install, download, ROCm on the RX 7900 XT, real speeds (manual test 5, steps 8-13).
 
 ## Multiple AI providers (2026-11-17)
 - `core/providers.py`: adapters behind `generate(key, model, system, contents, tools) -> list[types.Part]`

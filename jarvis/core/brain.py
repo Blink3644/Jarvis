@@ -318,6 +318,7 @@ class Brain:
         if not api_key and not providers.PRESETS.get(entry.get("preset"), {}).get("no_key"):
             raise FriendlyError(f"I don't have an API key for {entry['name']} yet.")
         timeout = self.cfg.get("main_timeout_s", 10) if quick else 30
+        timeout = max(timeout, entry.get("timeout_s") or 0)     # the local brain may need to load first
         sent = _calls_as_text(contents, lambda x: x.name not in sent_names)
         parts = self.adapter_factory(entry).generate(api_key, model, system,
                                                      _with_context_note(sent, note), tools,

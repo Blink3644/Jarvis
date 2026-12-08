@@ -38,6 +38,7 @@ DEFAULTS = {
     "wake_sensitivity": 0.5,          # 0.1 (strict) .. 0.9 (very sensitive)
     "stt_model": "base.en",           # faster-whisper model: one of STT_MODELS
     "stt_gpu": False,                 # opt-in: Whisper large-v3-turbo on the graphics card (DirectML)
+    "listen_local": True,             # write out PC audio's speech on this PC (any AI can then answer)
     "keep_debug_clips": False,        # opt-in: keep the last 20 voice commands (WAV + text) for tuning
     "main_timeout_s": 10,
     "smart_tools": True,              # send only the tools whose topic fits the question (fewer tokens)
