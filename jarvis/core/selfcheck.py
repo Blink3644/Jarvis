@@ -124,13 +124,13 @@ def test_clip(env) -> np.ndarray:
     return env.clip
 
 
-def best_wake_score(wake, clip: np.ndarray, frame: int = 1280) -> float:
+def best_wake_score(wake, clip: np.ndarray, frame: int = 1280, frames: int = 1) -> float:
+    """Best score held for `frames` frames in a row, as Jarvis's wake gate judges it."""
+    from .voice import wakegate
     wake.reset()
-    best = 0.0
-    for i in range(0, len(clip) - frame + 1, frame):
-        best = max(best, wake.score(clip[i:i + frame]))
+    scores = [wake.score(clip[i:i + frame]) for i in range(0, len(clip) - frame + 1, frame)]
     wake.reset()
-    return best
+    return wakegate.sustained(scores, frames)
 
 
 def check_wake_word(env) -> Result:
@@ -145,8 +145,11 @@ def check_wake_word(env) -> Result:
     except Exception as e:
         log.info("self-check: no test sentence: %s", e)
         return Result("Wake word", SKIP, "Needs the internet to make the test sentence")
-    score = best_wake_score(WakeWord(wakewords.DEFAULT), clip)   # its own copy: the live one is listening
-    need = 1.0 - min(0.95, max(0.05, float(env.cfg.get("wake_sensitivity", 0.5))))
+    from .voice import wakegate
+    sens = env.cfg.get("wake_sensitivity", 0.5)
+    need = wakegate.threshold(sens)
+    score = best_wake_score(WakeWord(wakewords.DEFAULT), clip,   # its own copy: the live one is listening
+                            frames=wakegate.patience(sens))
     if score >= need:
         return Result("Wake word", OK, f'"Hey Jarvis" scored {score:.2f} (it wakes at {need:.2f})')
     return Result("Wake word", PROBLEM, f'A computer voice saying "Hey Jarvis" scored only {score:.2f} '

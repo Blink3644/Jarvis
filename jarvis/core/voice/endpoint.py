@@ -14,6 +14,9 @@ class EndpointSettings:
     min_speech_ms: int = 200         # this much (nearly) continuous speech counts as "clear speech"
     end_silence_ms: int = 800        # this much silence after speech ends the command
     max_ms: int = 15000              # hard cap on a command's length
+    ignore_ms: int = 0               # wake turns: speech that starts AND stops inside this first part (the
+                                     # listen beep, the end of "Jarvis") doesn't start the command; speech
+                                     # still going at its end does (the command said in one breath)
 
 
 class Endpointer:
@@ -25,6 +28,7 @@ class Endpointer:
         self.gap = 0          # tolerated short gaps inside the starting run
         self.silence = 0
         self.speech_ms = 0
+        self.early = 0        # speech ms heard inside ignore_ms
 
     def feed(self, is_speech: bool) -> str:
         if self.state in (DONE, TIMEOUT):
@@ -35,7 +39,9 @@ class Endpointer:
             if is_speech:
                 self.run += s.frame_ms
                 self.gap = 0
-                if self.run >= s.min_speech_ms:
+                if self.elapsed <= s.ignore_ms:
+                    self.early += s.frame_ms
+                elif self.run >= s.min_speech_ms:
                     self.state = SPEAKING
                     self.speech_ms = self.run
             else:
@@ -43,7 +49,9 @@ class Endpointer:
                 if self.gap > 60:            # a real pause: the run wasn't clear speech
                     self.run = 0
             if self.state == WAITING and self.elapsed >= s.start_timeout_ms:
-                self.state = TIMEOUT
+                # a short command said in one breath with the wake word can end inside ignore_ms:
+                # hand that over rather than dropping it (an empty "Hey Jarvis" is ignored later)
+                self.state = DONE if self.early >= s.min_speech_ms else TIMEOUT
             return self.state
         # SPEAKING
         if is_speech:
