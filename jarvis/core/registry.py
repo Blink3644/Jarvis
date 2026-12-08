@@ -72,6 +72,8 @@ class Registry:
         self.is_muted: Callable[[], bool] = lambda: False
         # set when the user interrupts (says "stop" / presses push-to-talk); long tools should check it
         self.cancel = threading.Event()
+        # set by the voice front end: the speech-to-text engine (GPU or CPU), e.g. to write out PC audio locally
+        self.transcriber = None
         self.last_user_text = ""
         self.last_reply = ""        # Jarvis's previous answer (set by the brain), e.g. for "copy that"
         self.turn = 0

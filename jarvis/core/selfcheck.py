@@ -380,9 +380,38 @@ def check_graphics_card(env) -> Result:
     return Result("Graphics card speech", OK, "Installed (needs a DirectX 12 graphics card: AMD, Intel or NVIDIA)")
 
 
+def check_local_brain(env) -> Result:
+    """Asks the local backup brain one short question and saves how fast it was (Settings > AI shows it)."""
+    from . import hardware, local_brain
+    if not local_brain.is_set_up(env.cfg):
+        return Result("Local backup brain", SKIP, "Not set up (Settings > AI)")
+    fix = "Settings > AI: click \"Set up again\"."
+    try:
+        local_brain.start()
+    except Exception as e:
+        return Result("Local backup brain", PROBLEM, f"Ollama isn't running: {e}", short="Ollama isn't running",
+                      fix=fix)
+    if not local_brain.has_model(local_brain.MODEL_NAME):
+        return Result("Local backup brain", PROBLEM, "Ollama runs, but the brain's model is missing.",
+                      short="Model missing", fix=fix)
+    try:
+        m = local_brain.benchmark()
+        local_brain.unload()
+    except Exception as e:
+        log.warning("self-check: local brain didn't answer", exc_info=True)
+        return Result("Local backup brain", PROBLEM, f"It didn't answer: {str(e)[:150]}", short="Didn't answer",
+                      fix=fix)
+    plan = hardware.plan_brain(hardware.this_pc())
+    hardware.save_measured("brain", {"model": plan.model, **m})
+    secs = hardware.answer_seconds(m["prompt_tps"], m["reply_tps"])
+    where = "graphics card" if m.get("on_gpu") else "processor" if m.get("on_gpu") is False else "this PC"
+    return Result("Local backup brain", OK, f"Answered on the {where}: about {secs:.1f} s per answer, "
+                                            f"{m['load_s']:.0f} s to load")
+
+
 CHECKS = [check_ai_keys, check_hearing, check_wake_word, check_voices, check_mic, check_speaker,
           check_calendar, check_clickup, check_spotify, check_obs, check_weather, check_linked_pcs,
-          check_saved_files, check_start_with_windows, check_graphics_card]
+          check_saved_files, check_start_with_windows, check_graphics_card, check_local_brain]
 
 
 def run(env, checks=None, on_result=None) -> list[Result]:
